@@ -33,6 +33,11 @@ jobs:
         run: python -m pytest tests/
       - name: Build package
         run: python -m build
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
       - name: Generate SBOM (CycloneDX)
         # jsonl has no runtime dependencies; inventory the built wheel in a clean environment.
         run: |
