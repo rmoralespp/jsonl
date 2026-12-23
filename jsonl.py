@@ -187,7 +187,7 @@ def _looks_like_url(value, /):
         return False
     if scheme not in {"http", "https"}:
         raise ValueError("Only HTTP and HTTPS URLs are supported.")
-    if not parsed.netloc:
+    if not parsed.hostname:
         raise ValueError("HTTP and HTTPS URLs must include a hostname.")
     return True
 
