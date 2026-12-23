@@ -40,7 +40,7 @@ workflow, install the Sigstore client and run:
 
 ```bash
 python -m pip install sigstore
-python -m sigstore verify github --repository rmoralespp/jsonl \\
+python -m sigstore verify github --repository rmoralespp/jsonl \
     py_jsonl-<version>-py3-none-any.whl
 ```
 
