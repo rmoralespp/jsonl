@@ -177,12 +177,18 @@ def _looks_like_url(value, /):
         value = value.full_url
     if not isinstance(value, str):
         return False
-    scheme = urllib.parse.urlparse(value)[0]
+
+    parsed = urllib.parse.urlparse(value)
+    scheme = parsed.scheme.lower()
     if not scheme:
         return False
     # On Windows, a single-letter scheme like "C" in "C:/path" is a drive letter, not a URL
-    if sys.platform == 'win32' and len(scheme) == 1 and scheme in string.ascii_letters:
+    if sys.platform == "win32" and len(scheme) == 1 and scheme in string.ascii_letters:
         return False
+    if scheme not in {"http", "https"}:
+        raise ValueError("Only HTTP and HTTPS URLs are supported.")
+    if not parsed.netloc:
+        raise ValueError("HTTP and HTTPS URLs must include a hostname.")
     return True
 
 
