@@ -48,3 +48,13 @@ Replace `<version>` with the downloaded release version. The same command can
 be used with the source distribution. See the
 [Sigstore Python documentation](https://docs.sigstore.dev/language_clients/python/)
 for verification details.
+
+## Software Bill of Materials (SBOM)
+
+Each GitHub release also attaches a Sigstore-signed
+[CycloneDX](https://cyclonedx.org/) SBOM named
+`py_jsonl-<version>.cdx.json`. It inventories the runtime contents of the
+built distribution. Since **jsonl** has no third-party runtime dependencies,
+the SBOM records the package itself and its dependency-free runtime footprint.
+The SBOM's `*.sigstore.json` bundle can be verified with the same Sigstore
+command shown above.
