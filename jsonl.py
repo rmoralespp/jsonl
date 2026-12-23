@@ -1177,7 +1177,13 @@ def _positive_int(value, /):
 def _cli_same_file(infile, outfile, /):
     """Return True when the input and output paths refer to the same file."""
 
-    if outfile is None or infile is None or infile == "-" or _looks_like_url(infile):
+    if outfile is None or infile is None or infile == "-":
+        return False
+    try:
+        if _looks_like_url(infile):
+            return False
+    except ValueError:
+        # Let the normal input-processing path report unsupported URL schemes.
         return False
     infile = os.fspath(infile)
     outfile = os.fspath(outfile)
