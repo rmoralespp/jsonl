@@ -83,17 +83,27 @@ def test_get_archive_format_invalid(ext):
 
 @pytest.mark.parametrize("url, expected", [
     ("http://example.com", True),
-    (urllib.request.Request("http://example.com"), True),  # Request object
-    ("file:///path/to/data.jsonl", True),
+    (urllib.request.Request("https://example.com"), True),  # Request object
     (b"http://example.com", False),  # Bytes always represent filesystem paths
 ])
 def test_looks_like_url(url, expected):
     assert jsonl._looks_like_url(url) == expected
 
 
+@pytest.mark.parametrize("url", [
+    "file:///path/to/data.jsonl",
+    "ftp://example.com/data.jsonl",
+])
+def test_looks_like_url_rejects_unsupported_schemes(url):
+    with pytest.raises(ValueError, match="Only HTTP and HTTPS URLs are supported"):
+        jsonl._looks_like_url(url)
+
+
 def test_looks_like_url_filepath():
-    expected = sys.platform != "win32"
-    assert jsonl._looks_like_url("D:/path/to/data.jsonl") == expected
+    assert not jsonl._looks_like_url("./data.jsonl")
+
+    if sys.platform == "win32":
+        assert not jsonl._looks_like_url("D:/path/to/data.jsonl")
 
 
 def test_zstd_module_registration():

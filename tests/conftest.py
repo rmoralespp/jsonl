@@ -35,7 +35,7 @@ def manage_http_server(directory):
     """
 
     class MyHandler(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, fmt, *args):  # pragma: no cover
+        def log_message(self, format, *args):  # pragma: no cover
             # Overwrite to silence requests
             pass
 
