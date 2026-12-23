@@ -288,6 +288,15 @@ def test_url_using_opener():
         next(jsonl.load("http://foo.com", opener=object()))
 
 
+@pytest.mark.parametrize("scheme", ("file", "ftp", "gopher"))
+@pytest.mark.parametrize("request_type", (str, urllib.request.Request))
+def test_load_rejects_non_http_url_schemes(scheme, request_type):
+    source = request_type(f"{scheme}://example.com/data.jsonl")
+
+    with pytest.raises(ValueError, match="Only HTTP and HTTPS URLs are supported"):
+        list(jsonl.load(source))
+
+
 @pytest.mark.parametrize("charset", ("utf-8", "utf-16"))
 @pytest.mark.parametrize("url_class", (urllib.request.Request, str))
 @unittest.mock.patch("urllib.request.urlopen")

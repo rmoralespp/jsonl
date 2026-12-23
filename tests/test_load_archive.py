@@ -77,6 +77,12 @@ def test_url_using_opener():
         next(jsonl.load_archive("http://foo.com", opener=object()))
 
 
+@pytest.mark.parametrize("scheme", ("file", "ftp", "gopher"))
+def test_load_archive_rejects_non_http_url_schemes(scheme):
+    with pytest.raises(ValueError, match="Only HTTP and HTTPS URLs are supported"):
+        list(jsonl.load_archive(f"{scheme}://example.com/archive.zip"))
+
+
 @pytest.mark.parametrize("filename", ("archive.zip", "archive.tar"))
 def test_http_server_uri_url(http_server, filename):
     url = http_server + "/" + filename

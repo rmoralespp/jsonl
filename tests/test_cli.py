@@ -63,6 +63,17 @@ def test_dash_infile_reads_stdin(monkeypatch, capsys):
     assert capsys.readouterr().out == "[1]\n"
 
 
+@pytest.mark.parametrize("scheme", ("file", "ftp", "gopher"))
+@pytest.mark.parametrize("with_output", (False, True))
+def test_cli_rejects_non_http_url_schemes(capsys, tmp_path, scheme, with_output):
+    args = [f"{scheme}://example.com/data.jsonl"]
+    if with_output:
+        args.append(str(tmp_path / "output.jsonl"))
+
+    assert jsonl.main(args) == 3
+    assert "Only HTTP and HTTPS URLs are supported" in capsys.readouterr().err
+
+
 def test_empty_stdin(monkeypatch, capsys):
     set_stdin(monkeypatch, "")
 
