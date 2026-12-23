@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+- **Security:** Publish releases to PyPI using Trusted Publishing (OIDC) with PEP 740 attestations, and sign wheel/sdist artifacts with Sigstore; attach signature bundles to GitHub Releases. Split release and documentation jobs with least-privilege permissions and document signature verification.
+
 ### v1.5.4 (2026-10-19)
 
 - **Added**: CI - Test against all supported Python versions
