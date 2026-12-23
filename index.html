@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
@@ -15,6 +17,7 @@
       
       
       
+      
         <link rel="next" href="./installation/">
       
       
@@ -22,7 +25,7 @@
       
       
       <link rel="icon" href="./assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.0.71">
+      <meta name="generator" content="zensical-0.1.7">
     
     
       
@@ -33,12 +36,13 @@
       
         
       
-      <link rel="stylesheet" href="./assets/stylesheets/modern/main.e442bf79.min.css">
+      <link rel="stylesheet" href="./assets/stylesheets/modern/main.eb881c21.min.css">
       
         
           
         
         <link rel="stylesheet" href="./assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
       
       
 
@@ -57,7 +61,7 @@
       
     
     
-    <script>__md_scope=new URL(".",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL(".",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -101,9 +105,10 @@
   <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
 
     </a>
-    <label class="md-header__button md-icon" for="__drawer" aria-label="Navigation">
+    <label class="md-header__button md-icon" for="__drawer">
       
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
     </label>
     <div class="md-header__title" data-md-component="header-title">
       <div class="md-header__ellipsis">
@@ -155,9 +160,10 @@
     
       
       
-        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+        <label class="md-header__button md-icon" for="__search">
           
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
         </label>
         <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
   <button type="button" class="md-search__button">
@@ -1179,6 +1185,7 @@
   <a href="https://github.com/rmoralespp/jsonl/actions?query=event%3Arelease+workflow%3ACI"><img src="https://github.com/rmoralespp/jsonl/workflows/CI/badge.svg" alt="CI"></a>
   <a href="https://app.codecov.io/gh/rmoralespp/jsonl"><img src="https://codecov.io/gh/rmoralespp/jsonl/branch/main/graph/badge.svg" alt="Coverage"></a>
   <a href="https://github.com/rmoralespp/jsonl/blob/main/LICENSE"><img src="https://img.shields.io/github/license/rmoralespp/jsonl.svg" alt="License"></a>
+  <img src="https://static.pepy.tech/personalized-badge/py-jsonl?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" alt="Downloads">
 </p>
 
 <hr />
@@ -1193,14 +1200,15 @@
 <hr />
 <h2 id="features">Features<a class="headerlink" href="#features" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Familiar API</strong> — same <code>dump</code>/<code>load</code> interface as Python's <code>json</code> module.</li>
+<li><strong>Familiar API</strong> — similar <code>dump</code>/<code>load</code> interface as Python's <code>json</code> module.</li>
 <li><strong>Streaming by default</strong> — iterators in, iterators out. Constant memory.</li>
-<li><strong>Automatic compression</strong> — <code>.gz</code>, <code>.bz2</code>, <code>.xz</code>, <code>.zst</code> (Python ≥ 3.14). Detected by extension or <a href="https://en.wikipedia.org/wiki/List_of_file_signatures">magic bytes</a>.</li>
+<li><strong>Automatic compression</strong> — <code>.gz</code>, <code>.bz2</code>, <code>.xz</code>, <code>.zst</code>. Detected by extension or <a href="https://en.wikipedia.org/wiki/List_of_file_signatures">magic bytes</a>.</li>
 <li><strong>Archive support</strong> — read/write <code>.zip</code>, <code>.tar.gz</code>, <code>.tar.bz2</code>, <code>.tar.xz</code> natively.</li>
 <li><strong>URL loading</strong> — pass a URL to <code>load()</code> or <code>load_archive()</code> directly.</li>
-<li><strong>Pluggable serialization</strong> — swap in <code>orjson</code>, <code>ujson</code>, or any encoder/decoder via <code>cls</code>.</li>
+<li><strong>Pluggable serialization</strong> — swap in <code>orjson</code>, <code>msgspec</code>, <code>rapidjson</code>, or any encoder/decoder via <code>cls</code>.</li>
 <li><strong>Error tolerance</strong> — skip malformed lines instead of crashing.</li>
-<li><strong>Command-line interface</strong> — a <code>json</code>-style <a href="cli/"><code>jsonl</code> command</a> for shell pipelines.</li>
+<li><strong>Command-line interface</strong> — a <a href="https://docs.python.org/3/library/json.html#module-json.tool"><code>json-style</code></a> <code>jsonl</code> command for shell pipelines.</li>
+<li><strong>Sequential splitting</strong> — divide a stream into fixed-size JSONL files.</li>
 <li><strong>Zero dependencies</strong> — pure standard library; single <code>.py</code> file you can vendor.</li>
 </ul>
 <p>Fully compliant with the <a href="https://jsonlines.org/">JSON Lines</a> and <a href="https://github.com/ndjson/ndjson-spec">NDJSON</a> specifications.</p>
@@ -1258,7 +1266,7 @@
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>cat<span class="w"> </span>input.jsonl.gz<span class="w"> </span><span class="p">|</span><span class="w"> </span>jsonl<span class="w"> </span>--sort-keys<span class="w"> </span>&gt;<span class="w"> </span>output.jsonl
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
 </span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="c1"># Select members from an archive</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>jsonl<span class="w"> </span>--member<span class="w"> </span><span class="s1">'2026/*.jsonl'</span><span class="w"> </span>dataset.tar.gz<span class="w"> </span>&gt;<span class="w"> </span>output.jsonl
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>jsonl<span class="w"> </span>--member<span class="w"> </span><span class="s1">'2026/*.jsonl'</span><span class="w"> </span>dataset.tar.gz<span class="w"> </span>output.jsonl
 </span></code></pre></div>
 <p>See the <a href="cli/">Command-line interface</a> page for all options and exit codes.</p>
 <hr />
@@ -1428,10 +1436,11 @@ to identify the compression format automatically.</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":".","features":["content.code.copy","navigation.instant","navigation.sections","navigation.expand","navigation.top","toc.follow"],"redirect":null,"search":"./assets/javascripts/workers/search.c47bb847.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":".","features":["content.code.copy","navigation.instant","navigation.sections","navigation.expand","navigation.top","toc.follow"],"redirect":null,"search":"./assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-      <script src="./assets/javascripts/bundle.a2388154.min.js"></script>
+      <script src="./assets/javascripts/bundle.40ef154a.min.js"></script>
+      
       
     
   </body>
