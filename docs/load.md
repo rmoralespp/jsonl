@@ -157,29 +157,25 @@ for item in jsonl.load("https://example.com/download?id=123"):
 Before parsing, each line is normalized: a leading UTF-8 BOM is stripped from the first line, and
 a single record separator (`0x1E`) at the start of a line is tolerated.
 
-In strict mode, the raised exception is a `jsonl.RecordError` — a `ValueError` subclass carrying
-the `raw_line` that failed, its physical `line_number`, the `source`, and the classified
-`RecordDecodeError` as `original`. The `RecordError`'s `__cause__` is that `RecordDecodeError`,
-whose own `__cause__` is the concrete parser exception.
-Pass an `on_error` callback to be notified of every malformed line in
-either mode; in strict mode the callback runs before the `RecordError` is raised. Exceptions
-raised by the callback itself propagate.
+Only `jsonl.RecordDecodeError` counts as a broken line. The built-in JSON decoder's parse
+failures are translated to it, as is invalid UTF-8 in a binary source. The error is wrapped in
+a `jsonl.RecordError` — a `ValueError` subclass carrying the `raw_line` that failed, its
+physical `line_number`, the `source`, and the `RecordDecodeError` as `original` (also chained
+as `__cause__`; the concrete parser exception is `original.__cause__`). In strict mode the
+`RecordError` is raised; when `broken=True`, it is reported to `on_error` and the line is
+skipped.
 
-Only explicitly classified decoding failures count as broken lines. The public
-`jsonl.RecordDecodeError` is the only exception classified as a broken line: the built-in
-JSON decoder's parse failures are translated to it, and invalid UTF-8 in binary sources is
-translated as well. These errors are wrapped in `RecordError`, reported to `on_error`, and
-skipped when `broken=True`.
+A decoder passed via `cls` is not translated: it must raise `RecordDecodeError` itself for
+its failures to count as broken lines. Any other exception it raises — its own native decode
+error, or a plain `ValueError` from an internal bug — propagates in both modes, unwrapped
+and unreported.
 
-A decoder passed via `cls` is not translated: to have its failures classified as broken
-lines, it must raise `RecordDecodeError` itself. Any other exception it raises — including
-its own native decode error, and a plain `ValueError` caused by an internal bug — propagates
-immediately in both modes. It is not wrapped in `RecordError`, not passed to `on_error`, and
-not skipped when `broken=True`.
+Pass an `on_error` callback to be notified of every malformed line in either mode; in strict
+mode the callback runs before the `RecordError` is raised, and exceptions raised by the
+callback itself propagate.
 
-The `UnicodeDecodeError` case applies to binary sources. With text streams and URL loads, the
-stream is decoded while it is iterated, so invalid bytes raise a bare `UnicodeDecodeError`
-rather than counting as a broken line.
+The invalid-UTF-8 case applies to binary sources only: text streams and URL loads are decoded
+while iterated, so invalid bytes raise a bare `UnicodeDecodeError` instead.
 
 ```python
 import jsonl

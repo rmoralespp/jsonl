@@ -754,7 +754,6 @@ def loads(text, /, *, broken=False, cls=None, skip_empty=False, on_error=None, *
     :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each broken line.
         In strict mode, the same `RecordError` is raised after the callback returns.
-        Exceptions raised by the callback itself propagate.
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[Any]
@@ -1004,7 +1003,6 @@ def load_archive(
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each line that
         fails to decode; its `member` attribute always names the archive member being read.
         In strict mode, the same `RecordError` is raised after the callback returns.
-        Exceptions raised by the callback itself propagate.
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[tuple[str, Iterator[Any]]]
