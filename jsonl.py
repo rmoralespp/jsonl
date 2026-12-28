@@ -645,8 +645,11 @@ def _is_known_decode_error(error, /):
     error_type = type(error)
     module = error_type.__module__.split(".", 1)[0]
     name = error_type.__name__
-    # msgspec deliberately does not inherit from ValueError. Avoid importing an
-    # optional dependency just to recognize its documented decode exception.
+    # Recognition is by declared decode-error type, not by ValueError
+    # inheritance: only the exception type a decoder documents for malformed
+    # input classifies a record as broken, so a plain ValueError raised by a
+    # decoder bug still propagates. Optional dependencies are matched by
+    # module and class name instead of being imported just for recognition.
     if module == "msgspec" and name == "DecodeError":
         return True
     # python-rapidjson exposes its own JSONDecodeError type.
