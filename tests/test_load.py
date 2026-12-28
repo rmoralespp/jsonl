@@ -421,7 +421,8 @@ def test_record_error_source_is_path(tmp_dir):
     assert error.member is None
     assert error.line_number == 2
     assert error.raw_line == b"invalid\n"
-    assert isinstance(error.original, json.JSONDecodeError)
+    assert isinstance(error.original, jsonl.RecordDecodeError)
+    assert isinstance(error.original.__cause__, json.JSONDecodeError)
     assert error.__cause__ is error.original
 
 
@@ -458,7 +459,8 @@ def test_record_error_original_is_unicode_decode_error():
     with contextlib.closing(io.BytesIO(b"\xff\xff\n")) as fd:
         with pytest.raises(jsonl.RecordError) as excinfo:
             tests.consume(jsonl.load(fd))
-    assert isinstance(excinfo.value.original, UnicodeDecodeError)
+    assert isinstance(excinfo.value.original, jsonl.RecordDecodeError)
+    assert isinstance(excinfo.value.original.__cause__, UnicodeDecodeError)
 
 
 def test_broken_invalid_utf8_reports_unicode_decode_error():
@@ -468,7 +470,8 @@ def test_broken_invalid_utf8_reports_unicode_decode_error():
     assert result == [{"a": 1}, {"b": 2}]
     assert len(errors) == 1
     assert isinstance(errors[0], jsonl.RecordError)
-    assert isinstance(errors[0].original, UnicodeDecodeError)
+    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
+    assert isinstance(errors[0].original.__cause__, UnicodeDecodeError)
     assert errors[0].line_number == 2
 
 
