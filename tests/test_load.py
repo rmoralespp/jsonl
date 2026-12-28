@@ -391,3 +391,20 @@ def test_record_separator_bytes_stream():
     data = b"\x1e[1, 2]\n\x1e[3]\n"
     with contextlib.closing(io.BytesIO(data)) as fd:
         assert tuple(jsonl.load(fd)) == ([1, 2], [3])
+
+
+def test_skip_empty_bytes_stream(broken):
+    data = b'{"a": 1}\n\n  \n{"b": 2}\n'
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        assert tuple(jsonl.load(fd, broken=broken, skip_empty=True)) == ({"a": 1}, {"b": 2})
+
+
+def test_skip_empty_preserves_line_numbers():
+    errors = []
+    data = b'{"a": 1}\n\n\ninvalid\n'
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        result = list(
+            jsonl.load(fd, broken=True, skip_empty=True, _on_error=lambda lineno, e: errors.append(lineno)),
+        )
+    assert result == [{"a": 1}]
+    assert errors == [4]
