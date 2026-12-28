@@ -11,6 +11,7 @@ jsonl.loads(
     broken=False,
     cls=None,
     skip_empty=False,
+    on_error=None,
     **kwargs,
 )
 ```
@@ -23,6 +24,7 @@ jsonl.loads(
 | `broken`   | `bool`                                        | `False`            | If true, skip broken lines (only logging a warning)        |
 | `cls`      | `type[json.JSONDecoder]` `Callable` or `None` | `json.JSONDecoder` | Custom decoder                                             |
 | `skip_empty` | `bool`                                      | `False`            | If true, skip empty lines and lines containing only ASCII whitespace instead of treating them as broken lines |
+| `on_error` | `Callable` or `None`                          | `None`             | If set, callback invoked with a `RecordError` for each broken line |
 | `**kwargs` |                                               |                    | Additional keyword arguments passed to the `cls` decoder   |
 
 ### Returns
