@@ -187,3 +187,24 @@ def test_load_archive_explicit_pattern_selects_compressed_member(tmp_dir, archiv
 
     result = [(name, list(data)) for name, data in jsonl.load_archive(archive_path, pattern=selected)]
     assert result == [(selected, tests.data)]
+
+
+def _make_zip_with_blank_lines(tmp_dir):
+    root_dir = tmp_dir / "archive"
+    root_dir.mkdir(parents=True, exist_ok=True)
+    with open(root_dir / "file1.jsonl", "wb") as fp:
+        fp.write(b'{"a": 1}\n\n{"b": 2}\n')
+    return shutil.make_archive(str(tmp_dir / "myarchive"), "zip", root_dir=root_dir, base_dir=".")
+
+
+def test_load_archive_skip_empty(tmp_dir):
+    archivepath = _make_zip_with_blank_lines(tmp_dir)
+    result = [list(data) for _name, data in jsonl.load_archive(archivepath, skip_empty=True)]
+    assert result == [[{"a": 1}, {"b": 2}]]
+
+
+def test_load_archive_blank_line_raises_by_default(tmp_dir):
+    archivepath = _make_zip_with_blank_lines(tmp_dir)
+    _name, data = next(jsonl.load_archive(archivepath))
+    with pytest.raises(ValueError):  # json.JSONDecodeError is a ValueError subclass
+        tests.consume(data)

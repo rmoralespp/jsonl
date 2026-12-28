@@ -572,3 +572,38 @@ def test_broken_pipe_is_handled_before_interpreter_shutdown(data):
 
     assert process.wait() == 3
     assert b"Exception ignored" not in stderr
+
+
+def test_skip_empty(monkeypatch, capsys):
+    set_stdin(monkeypatch, "[1]\n\n[2]\n\n")
+    assert jsonl.main(["--skip-empty"]) == 0
+    assert capsys.readouterr().out == "[1]\n[2]\n"
+
+
+def test_blank_lines_are_invalid_by_default(monkeypatch):
+    set_stdin(monkeypatch, "[1]\n\n[2]\n")
+    assert jsonl.main([]) == 1
+
+
+def test_skip_empty_with_broken_reports_only_real_broken_lines(monkeypatch, capsys):
+    set_stdin(monkeypatch, "[1]\n\nBAD\n[2]\n")
+    assert jsonl.main(["--broken", "--skip-empty"]) == 1
+    err = capsys.readouterr().err
+    assert "Broken line at 3" in err
+    assert "Broken line at 2" not in err
+
+
+def test_skip_empty_file_input(tmp_dir):
+    src = tmp_dir / "in.jsonl"
+    dst = tmp_dir / "out.jsonl"
+    tests.write_text(str(src), "[1]\n\n[2]\n")
+    assert jsonl.main(["--skip-empty", str(src), str(dst)]) == 0
+    assert tests.read_text(str(dst)) == "[1]\n[2]\n"
+
+
+def test_skip_empty_archive_input(tmp_dir, capsys):
+    archive = tmp_dir / "in.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("file1.jsonl", "[1]\n\n[2]\n")
+    assert jsonl.main(["--skip-empty", str(archive)]) == 0
+    assert capsys.readouterr().out == "[1]\n[2]\n"

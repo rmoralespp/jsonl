@@ -10,6 +10,7 @@ jsonl.loads(
     *,
     broken=False,
     cls=None,
+    skip_empty=False,
     **kwargs,
 )
 ```
@@ -21,6 +22,7 @@ jsonl.loads(
 | `text`     | `str`                                         | *(required)*       | JSON Lines formatted string                                |
 | `broken`   | `bool`                                        | `False`            | If true, skip broken lines (only logging a warning)        |
 | `cls`      | `type[json.JSONDecoder]` `Callable` or `None` | `json.JSONDecoder` | Custom decoder                                             |
+| `skip_empty` | `bool`                                      | `False`            | If true, skip empty lines and lines containing only ASCII whitespace instead of treating them as broken lines |
 | `**kwargs` |                                               |                    | Additional keyword arguments passed to the `cls` decoder   |
 
 ### Returns

@@ -6,7 +6,7 @@ Deserialize a JSON Lines source into an iterator of Python objects. Supports `st
 ## Function Signature
 
 ```python
-jsonl.load(source, *, opener=None, broken=False, cls=None, **kwargs)
+jsonl.load(source, *, opener=None, broken=False, cls=None, skip_empty=False, **kwargs)
 ```
 
 ### Parameters
@@ -17,6 +17,7 @@ jsonl.load(source, *, opener=None, broken=False, cls=None, **kwargs)
 | `opener`     | `Callable` or `None`                               | `None`               | Custom function to open the file (not supported for URLs)                           |
 | `broken`     | `bool`                                             | `False`              | If `True`, skip malformed lines and log a warning instead of raising an exception   |
 | `cls`        | `type[json.JSONDecoder]` or `Callable` or `None`   | `json.JSONDecoder`   | Custom decoder                                                                      |
+| `skip_empty` | `bool`                                             | `False`              | If `True`, skip empty lines and lines containing only ASCII whitespace instead of treating them as broken lines |
 | `**kwargs`   |                                                    |                      | Keyword arguments used to pass the Custom decoder (`cls`)                           |
 
 ### Returns
@@ -151,6 +152,9 @@ for item in jsonl.load("https://example.com/download?id=123"):
 !!! warning
     When `broken=False` **(default)**, an exception is raised on the first malformed line.
     When `broken=True`, malformed lines are skipped and a warning is logged.
+
+Before parsing, each line is normalized: a leading UTF-8 BOM is stripped from the first line, and
+a single record separator (`0x1E`) at the start of a line is tolerated.
 
 ```python
 import jsonl

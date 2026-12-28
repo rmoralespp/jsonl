@@ -366,3 +366,45 @@ def test_load_with_callable_decoder():
         data = list(jsonl.load(fd, cls=custom_decode))
 
     assert data == [{"KEY": "val"}, [1, 2]]
+
+
+def test_bom_bytes_stream(broken):
+    data = b"\xef\xbb\xbf[1, 2]\n[3]\n"
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        assert tuple(jsonl.load(fd, broken=broken)) == ([1, 2], [3])
+
+
+def test_bom_plain_file(tmp_dir):
+    path = tmp_dir / "bom.jsonl"
+    path.write_bytes(b"\xef\xbb\xbf" + tests.string_data.encode(jsonl._utf_8))
+    assert list(jsonl.load(str(path))) == tests.data
+
+
+def test_bom_compressed_file(tmp_dir):
+    path = tmp_dir / "bom.jsonl.gz"
+    with gzip.open(path, "wb") as fd:
+        fd.write(b"\xef\xbb\xbf" + tests.string_data.encode(jsonl._utf_8))
+    assert list(jsonl.load(str(path))) == tests.data
+
+
+def test_record_separator_bytes_stream():
+    data = b"\x1e[1, 2]\n\x1e[3]\n"
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        assert tuple(jsonl.load(fd)) == ([1, 2], [3])
+
+
+def test_skip_empty_bytes_stream(broken):
+    data = b'{"a": 1}\n\n  \n{"b": 2}\n'
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        assert tuple(jsonl.load(fd, broken=broken, skip_empty=True)) == ({"a": 1}, {"b": 2})
+
+
+def test_skip_empty_preserves_line_numbers():
+    errors = []
+    data = b'{"a": 1}\n\n\ninvalid\n'
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        result = list(
+            jsonl.load(fd, broken=True, skip_empty=True, _on_error=lambda lineno, e: errors.append(lineno)),
+        )
+    assert result == [{"a": 1}]
+    assert errors == [4]
