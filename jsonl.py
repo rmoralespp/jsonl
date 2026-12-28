@@ -676,7 +676,7 @@ def loader(stream, broken, /, *, cls=None, skip_empty=False, on_error=None, _sou
         decode_error = None
         try:
             value = stripped.decode(_utf_8) if is_bytes else stripped
-            yield decode(value)
+            result = decode(value)
         except RecordDecodeError as e:
             decode_error = e
         except Exception as e:
@@ -694,6 +694,8 @@ def loader(stream, broken, /, *, cls=None, skip_empty=False, on_error=None, _sou
             _logger.warning("Broken line at %s: %s", lineno, decode_error)
             if not broken:
                 raise error from decode_error
+        else:
+            yield result
 
 
 def _load_stream(
