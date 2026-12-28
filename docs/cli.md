@@ -16,6 +16,8 @@ Input is processed as a **stream**, so memory stays constant regardless of size.
 handled automatically: the output codec is chosen from the file extension (`.gz`, `.bz2`, `.xz`,
 `.zst` *Python ≥ 3.14*), and input compression is detected from the extension or the first bytes
 ([magic numbers](https://en.wikipedia.org/wiki/List_of_file_signatures)) — including stdin and URLs.
+When reading, a leading UTF-8 BOM is stripped and a single record separator (`0x1E`) at the start of
+a line is tolerated.
 
 ## Options
 
@@ -26,6 +28,7 @@ handled automatically: the output codec is chosen from the file extension (`.gz`
 | `--ascii`          | Escape non-ASCII characters as `\uXXXX`. Output is raw UTF-8 by default.                       |
 | `--member PATTERN` | Pick local or remote archive members by shell-style pattern. Without it, archives auto-select recognized `.jsonl`/`.ndjson` members and their supported compressed variants.|
 | `--broken`         | Skip invalid records instead of aborting (see [Error handling](#error-handling)).             |
+| `--skip-empty`     | Skip empty or whitespace-only lines instead of treating them as invalid records.              |
 | `--split N`        | Write at most `N` records per output file.                                                     |
 | `--version`        | Show the version and exit.                                                                     |
 | `-h`, `--help`     | Show the help message and exit.                                                                |
@@ -84,7 +87,8 @@ manifest and does not publish all shards atomically: if input processing fails, 
 By default, the **first** invalid record aborts processing. With `--broken`, invalid records are
 skipped and reported to stderr (with the input line number when available) while the rest continue.
 `--broken` covers only recoverable JSON parsing errors; I/O, filesystem, archive, and compression
-errors always abort.
+errors always abort. With `--skip-empty`, empty lines and lines containing only whitespace are
+ignored instead of counting as invalid records.
 
 !!! tip "Atomic output files"
     When writing to a file without `--split`, output goes to a temporary file that **atomically** replaces the

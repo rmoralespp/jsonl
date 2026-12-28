@@ -1,12 +1,14 @@
 # jsonl.loader
 
 Low-level generator that deserializes a line stream into Python objects.
-This is the building block used internally by `jsonl.load`.
+This is the building block used internally by `jsonl.load`. Before parsing, each line is
+normalized: a leading UTF-8 BOM is stripped from the first line, and a single leading record
+separator (`0x1E`) is tolerated at the start of any line.
 
 ## Function Signature
 
 ```python
-jsonl.loader(stream, broken, *, cls=None, **kwargs)
+jsonl.loader(stream, broken, *, cls=None, skip_empty=False, **kwargs)
 ```
 
 ### Parameters
@@ -16,6 +18,7 @@ jsonl.loader(stream, broken, *, cls=None, **kwargs)
 | `stream`   | iterable of `str` or `bytes`                     | *(required)*       | Any iterable yielding one JSON line per iteration                 |
 | `broken`   | `bool`                                           | *(required)*       | If `True`, skip malformed lines and log a warning                 |
 | `cls`      | `type[json.JSONDecoder]` or `Callable` or `None` | `json.JSONDecoder` | Custom decoder                                                    |
+| `skip_empty` | `bool`                                         | `False`            | If `True`, skip empty lines and lines containing only ASCII whitespace instead of treating them as broken lines |
 | `**kwargs` |                                                  |                    | Keyword arguments passed to the Custom decoder (`cls`)            |
 
 ### Returns

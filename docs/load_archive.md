@@ -13,6 +13,7 @@ jsonl.load_archive(
     opener=None,
     broken=False,
     cls=None,
+    skip_empty=False,
     chunk_size=64 * 1024,
     **kwargs,
 )
@@ -29,6 +30,7 @@ jsonl.load_archive(
 | `broken`     | `bool`                                           | `False`            | If `True`, skip malformed lines and log a warning                                                           |
 | `chunk_size` | `int`                                            | 64 * 1024          | The size (in bytes) of chunks when reading from a URL to avoid loading the entire file into memory at once. |
 | `cls`        | `type[json.JSONDecoder]` or `Callable` or `None` | `json.JSONDecoder` | Custom decoder                                                                                              |
+| `skip_empty` | `bool`                                           | `False`            | If `True`, skip empty lines and lines containing only ASCII whitespace instead of treating them as broken lines |
 | `**kwargs`   |                                                  |                    | Keyword arguments used to pass the Custom decoder (`cls`)                                                   |
 
 ### Returns
