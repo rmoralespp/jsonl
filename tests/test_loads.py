@@ -145,7 +145,8 @@ def test_record_error_context_in_strict_mode():
     assert error.raw_line == "invalid\n"
     assert error.source is None
     assert error.member is None
-    assert isinstance(error.original, json.JSONDecodeError)
+    assert isinstance(error.original, jsonl.RecordDecodeError)
+    assert isinstance(error.original.__cause__, json.JSONDecodeError)
     assert error.__cause__ is error.original
 
 
@@ -231,5 +232,50 @@ def test_broken_custom_decoder_decode_error_is_recovered():
     assert result == [{"a": 1}, {"b": 2}]
     assert len(errors) == 1
     assert isinstance(errors[0], jsonl.RecordError)
-    assert isinstance(errors[0].original, json.JSONDecodeError)
+    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
+    assert isinstance(errors[0].original.__cause__, json.JSONDecodeError)
     assert errors[0].line_number == 2
+
+
+
+def test_custom_decoder_value_error_propagates_even_when_broken():
+    def decoder(line):
+        raise ValueError("internal decoder bug")
+
+    errors = []
+    with pytest.raises(ValueError, match="internal decoder bug") as excinfo:
+        tests.consume(jsonl.loads('{"a": 1}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert not isinstance(excinfo.value, jsonl.RecordError)
+    assert errors == []
+
+
+def test_custom_decoder_record_decode_error_is_recovered():
+    def decoder(line):
+        if line == "bad":
+            raise jsonl.RecordDecodeError("invalid record")
+        return json.loads(line)
+
+    errors = []
+    result = list(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert result == [{"a": 1}, {"b": 2}]
+    assert len(errors) == 1
+    assert isinstance(errors[0], jsonl.RecordError)
+    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
+    assert errors[0].line_number == 2
+
+
+def test_custom_decoder_record_decode_error_is_wrapped_in_strict_mode():
+    def decoder(line):
+        raise jsonl.RecordDecodeError("invalid record")
+
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.loads('{"a": 1}\n', cls=decoder))
+    assert isinstance(excinfo.value.original, jsonl.RecordDecodeError)
+
+
+def test_json_decode_error_is_translated_to_record_decode_error():
+    errors = []
+    result = list(jsonl.loads('bad\n', broken=True, on_error=errors.append))
+    assert result == []
+    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
+    assert isinstance(errors[0].original.__cause__, json.JSONDecodeError)
