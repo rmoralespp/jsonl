@@ -236,8 +236,6 @@ def test_broken_custom_decoder_decode_error_is_recovered():
     assert isinstance(errors[0].original.__cause__, json.JSONDecodeError)
     assert errors[0].line_number == 2
 
-
-
 def test_custom_decoder_value_error_propagates_even_when_broken():
     def decoder(line):
         raise ValueError("internal decoder bug")
