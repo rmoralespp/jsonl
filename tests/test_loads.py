@@ -281,9 +281,9 @@ def test_json_decode_error_is_translated_to_record_decode_error():
 
 def test_custom_decoder_unicode_decode_error_propagates():
     def decoder(line):
-        raise UnicodeDecodeError("utf-8", b"\\xff", 0, 1, "internal decoder bug")
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "internal decoder bug")
 
     errors = []
     with pytest.raises(UnicodeDecodeError, match="internal decoder bug"):
-        tests.consume(jsonl.loads('{"a": 1}\\n', broken=True, cls=decoder, on_error=errors.append))
+        tests.consume(jsonl.loads('{"a": 1}\n', broken=True, cls=decoder, on_error=errors.append))
     assert errors == []
