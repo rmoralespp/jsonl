@@ -54,8 +54,8 @@ _bom = "\ufeff"
 _bom_bytes = b"\xef\xbb\xbf"
 _record_separator = "\x1e"  # RFC 7464 JSON Text Sequences record separator
 _record_separator_bytes = b"\x1e"
-_ascii_whitespace = " \t\r\n\x0b\x0c"
-_ascii_whitespace_bytes = b" \t\r\n\x0b\x0c"
+_ascii_whitespace = string.whitespace
+_ascii_whitespace_bytes = string.whitespace.encode("ascii")
 
 _default_decode = json.JSONDecoder().decode
 _default_encode = json.JSONEncoder(
