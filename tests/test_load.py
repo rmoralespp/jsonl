@@ -455,7 +455,7 @@ def test_record_error_source_is_none_for_fd_named_stream(tmp_dir):
     assert excinfo.value.source is None
 
 
-def test_record_error_original_is_unicode_decode_error():
+def test_record_error_original_chains_unicode_decode_error():
     with contextlib.closing(io.BytesIO(b"\xff\xff\n")) as fd:
         with pytest.raises(jsonl.RecordError) as excinfo:
             tests.consume(jsonl.load(fd))
