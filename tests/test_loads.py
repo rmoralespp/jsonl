@@ -236,6 +236,7 @@ def test_broken_custom_decoder_decode_error_is_recovered():
     assert isinstance(errors[0].original.__cause__, json.JSONDecodeError)
     assert errors[0].line_number == 2
 
+
 def test_custom_decoder_value_error_propagates_even_when_broken():
     def decoder(line):
         raise ValueError("internal decoder bug")
@@ -287,3 +288,43 @@ def test_custom_decoder_unicode_decode_error_propagates():
     with pytest.raises(UnicodeDecodeError, match="internal decoder bug"):
         tests.consume(jsonl.loads('{"a": 1}\n', broken=True, cls=decoder, on_error=errors.append))
     assert errors == []
+
+
+def test_msgspec_decode_error_is_translated_to_record_decode_error():
+    # msgspec is an optional dependency: a faithful stand-in exception carrying
+    # its real module and class name exercises the type-based recognition.
+    msgspec_decode_error = type("DecodeError", (ValueError,), {"__module__": "msgspec"})
+
+    def decoder(line):
+        if line.strip() == "bad":
+            raise msgspec_decode_error("invalid record")
+        return json.loads(line)
+
+    errors = []
+    result = list(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert result == [{"a": 1}, {"b": 2}]
+    assert len(errors) == 1
+    assert isinstance(errors[0], jsonl.RecordError)
+    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
+    assert isinstance(errors[0].original.__cause__, msgspec_decode_error)
+    assert errors[0].line_number == 2
+
+
+def test_rapidjson_decode_error_is_translated_to_record_decode_error():
+    # python-rapidjson is an optional dependency: a faithful stand-in exception
+    # carrying its real module and class name exercises the recognition.
+    rapidjson_decode_error = type("JSONDecodeError", (ValueError,), {"__module__": "rapidjson"})
+
+    def decoder(line):
+        if line.strip() == "bad":
+            raise rapidjson_decode_error("invalid record")
+        return json.loads(line)
+
+    errors = []
+    result = list(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert result == [{"a": 1}, {"b": 2}]
+    assert len(errors) == 1
+    assert isinstance(errors[0], jsonl.RecordError)
+    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
+    assert isinstance(errors[0].original.__cause__, rapidjson_decode_error)
+    assert errors[0].line_number == 2
