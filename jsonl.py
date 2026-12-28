@@ -13,6 +13,7 @@ __all__ = [
     "loads",
     "load_archive",
     "RecordError",
+    "RecordDecodeError",
     "dump_archive",
     "main",
 ]
@@ -603,6 +604,10 @@ def _is_blank_line(line, is_bytes, /):
 # ---------------------------------- Public API ----------------------------------
 
 
+class RecordDecodeError(ValueError):
+    """Raised by a decoder when an input record is malformed."""
+
+
 class RecordError(ValueError):
     """
     Error for a line that could not be decoded, carrying its reading context.
@@ -632,6 +637,22 @@ class RecordError(ValueError):
         self.__cause__ = original
 
 
+def _is_known_decode_error(error, /):
+    """Return whether an exception identifies malformed JSON from a supported decoder."""
+
+    if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
+        return True
+    error_type = type(error)
+    module = error_type.__module__.split(".", 1)[0]
+    name = error_type.__name__
+    # msgspec deliberately does not inherit from ValueError. Avoid importing an
+    # optional dependency just to recognize its documented decode exception.
+    if module == "msgspec" and name == "DecodeError":
+        return True
+    # python-rapidjson exposes its own JSONDecodeError type.
+    return module == "rapidjson" and name == "JSONDecodeError"
+
+
 def dumper(iterable, /, *, text_mode=True, cls=None, **kwargs):
     """Dump an iterable of objects into JSON Lines format."""
 
@@ -652,17 +673,27 @@ def loader(stream, broken, /, *, cls=None, skip_empty=False, on_error=None, _sou
         stripped = _strip_line_prefix(line, is_bytes, lineno == 1)
         if skip_empty and _is_blank_line(stripped, is_bytes):
             continue
+        decode_error = None
         try:
-            yield decode(stripped.decode(_utf_8) if is_bytes else stripped)
-        except ValueError as e:
-            # Only decoding failures (ValueError) count as broken lines; any
-            # other exception from a custom decoder is a bug and propagates.
-            error = RecordError(e, raw_line=stripped, line_number=lineno, source=_source, member=_member)
+            value = stripped.decode(_utf_8) if is_bytes else stripped
+            yield decode(value)
+        except RecordDecodeError as e:
+            decode_error = e
+        except Exception as e:
+            if not _is_known_decode_error(e):
+                raise
+            decode_error = RecordDecodeError(str(e))
+            decode_error.__cause__ = e
+
+        if decode_error is not None:
+            error = RecordError(
+                decode_error, raw_line=stripped, line_number=lineno, source=_source, member=_member,
+            )
             if on_error is not None:
                 on_error(error)
-            _logger.warning("Broken line at %s: %s", lineno, e)
+            _logger.warning("Broken line at %s: %s", lineno, decode_error)
             if not broken:
-                raise error from e
+                raise error from decode_error
 
 
 def _load_stream(
