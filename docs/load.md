@@ -160,13 +160,18 @@ a single record separator (`0x1E`) at the start of a line is tolerated.
 In strict mode, the raised exception is a `jsonl.RecordError` — a `ValueError` subclass carrying
 the `raw_line` that failed, its physical `line_number`, the `source`, and the original decoder
 exception as `original`. Pass an `on_error` callback to be notified of every malformed line in
-either mode; in strict mode the callback runs before the `RecordError` is raised.
+either mode; in strict mode the callback runs before the `RecordError` is raised. Exceptions
+raised by the callback itself propagate.
 
 Only decoding failures count as broken lines: a `ValueError` from the decoder (such as
 `json.JSONDecodeError` or `UnicodeDecodeError`) becomes a `RecordError`, while any other
 exception raised by a custom decoder — for example, a `RuntimeError` caused by a bug in the
 decoder itself — propagates immediately in both modes. It is not wrapped in a `RecordError`,
 not passed to `on_error`, and not skipped when `broken=True`.
+
+The `UnicodeDecodeError` case applies to binary sources. With text streams and URL loads, the
+stream is decoded while it is iterated, so invalid bytes raise a bare `UnicodeDecodeError`
+rather than counting as a broken line.
 
 ```python
 import jsonl

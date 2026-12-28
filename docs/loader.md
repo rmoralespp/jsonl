@@ -19,7 +19,7 @@ jsonl.loader(stream, broken, *, cls=None, skip_empty=False, on_error=None, **kwa
 | `broken`   | `bool`                                           | *(required)*       | If `True`, skip malformed lines and log a warning                 |
 | `cls`      | `type[json.JSONDecoder]` or `Callable` or `None` | `json.JSONDecoder` | Custom decoder                                                    |
 | `skip_empty` | `bool`                                         | `False`            | If `True`, skip empty lines and lines containing only ASCII whitespace instead of treating them as broken lines |
-| `on_error` | `Callable` or `None`                             | `None`             | Callback invoked with a `RecordError` for each malformed line     |
+| `on_error` | `Callable` or `None`                             | `None`             | Callback invoked with a `RecordError` for each malformed line; in strict mode, it runs before the `RecordError` is raised |
 | `**kwargs` |                                                  |                    | Keyword arguments passed to the Custom decoder (`cls`)            |
 
 ### Returns
