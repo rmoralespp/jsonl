@@ -207,7 +207,8 @@ def _get_source_name(source, /):
         return source.full_url if isinstance(source, urllib.request.Request) else source
     if isinstance(source, _path_types):
         return _get_path(source)
-    return None
+    name = getattr(source, "name", None)
+    return name if isinstance(name, str) and name else None
 
 
 def _get_response_encoding(response, /):
@@ -712,6 +713,7 @@ def loads(text, /, *, broken=False, cls=None, skip_empty=False, on_error=None, *
     :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each broken line.
         In strict mode, the same `RecordError` is raised after the callback returns.
+        Exceptions raised by the callback itself propagate.
 
     :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
         - JSONDecoder subclass
@@ -887,6 +889,7 @@ def load(
         - Callable accepting arbitrary arguments and returning a decoded object
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each line that
         fails to decode. In strict mode, the same `RecordError` is raised after the callback returns.
+        Exceptions raised by the callback itself propagate.
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[Any]
@@ -962,6 +965,7 @@ def load_archive(
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each line that
         fails to decode; its `member` attribute always names the archive member being read.
         In strict mode, the same `RecordError` is raised after the callback returns.
+        Exceptions raised by the callback itself propagate.
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[tuple[str, Iterator[Any]]]

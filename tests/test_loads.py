@@ -186,6 +186,21 @@ def test_on_error_is_called_before_raising_in_strict_mode():
     assert errors == [excinfo.value]
 
 
+def test_on_error_callback_exception_propagates_and_aborts():
+    def callback(error):
+        raise RuntimeError("callback failed")
+
+    records = []
+
+    def consume():
+        for item in jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, on_error=callback):
+            records.append(item)
+
+    with pytest.raises(RuntimeError, match="callback failed"):
+        consume()
+    assert records == [{"a": 1}]
+
+
 def test_broken_custom_decoder_failure_propagates():
     def decoder(line):
         raise RuntimeError("decoder implementation failed")

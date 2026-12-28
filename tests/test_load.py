@@ -433,6 +433,27 @@ def test_record_error_source_is_none_for_streams():
     assert excinfo.value.raw_line == b"invalid\n"
 
 
+def test_record_error_source_is_open_file_name(tmp_dir):
+    path = tmp_dir / "broken.jsonl"
+    path.write_bytes(b'{"a": 1}\ninvalid\n')
+    errors = []
+    with open(str(path), "rb") as fd:
+        with pytest.raises(jsonl.RecordError) as excinfo:
+            tests.consume(jsonl.load(fd, on_error=errors.append))
+    assert excinfo.value.source == str(path)
+    assert errors == [excinfo.value]
+
+
+def test_record_error_source_is_none_for_fd_named_stream(tmp_dir):
+    path = tmp_dir / "broken.jsonl"
+    path.write_bytes(b"invalid\n")
+    with contextlib.closing(os.fdopen(os.open(str(path), os.O_RDONLY), "rb")) as fd:
+        assert isinstance(fd.name, int)  # a file descriptor, not a path
+        with pytest.raises(jsonl.RecordError) as excinfo:
+            tests.consume(jsonl.load(fd))
+    assert excinfo.value.source is None
+
+
 def test_record_error_original_is_unicode_decode_error():
     with contextlib.closing(io.BytesIO(b"\xff\xff\n")) as fd:
         with pytest.raises(jsonl.RecordError) as excinfo:
