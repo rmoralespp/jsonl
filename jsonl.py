@@ -710,14 +710,13 @@ def loads(text, /, *, broken=False, cls=None, skip_empty=False, on_error=None, *
 
     :param str text: JSON Lines formatted string.
     :param bool broken: If true, skip broken lines (only logging a warning).
+    :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
+        - JSONDecoder subclass
+        - Callable accepting arbitrary arguments and returning a decoded object
     :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each broken line.
         In strict mode, the same `RecordError` is raised after the callback returns.
         Exceptions raised by the callback itself propagate.
-
-    :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
-        - JSONDecoder subclass
-        - Callable accepting arbitrary arguments and returning a decoded object
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[Any]
@@ -882,14 +881,17 @@ def load(
         For more details, see: https://docs.python.org/3/library/urllib.request.html#urllib.request.urlopen
     :param Optional[Callable] opener: Custom function to open the file if a filename is provided.
     :param bool broken: If true, skip broken lines (only logging a warning).
-    :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
-
     :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
         - JSONDecoder subclass
         - Callable accepting arbitrary arguments and returning a decoded object
+    :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each line that
         fails to decode. In strict mode, the same `RecordError` is raised after the callback returns.
         Exceptions raised by the callback itself propagate.
+    :param Optional[str] _source: Internal parameter that threads the source name into
+        `RecordError` objects (internal use only).
+    :param Optional[str] _member: Internal parameter that threads the archive member name
+        into `RecordError` objects (internal use only).
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[Any]
@@ -954,14 +956,13 @@ def load_archive(
     :param Optional[bytes] pwd: The password to decrypt the archive, if applicable.
     :param Optional[Callable] opener: Custom function to open the file if a filename is provided.
     :param bool broken: If true, skip broken lines (only logging a warning).
-    :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
     :param int chunk_size:
         The size (in bytes) of chunks when reading from a URL to avoid loading the entire file into memory at once.
         Default is 64 KB (64 * 1024 bytes).
-
     :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
         - JSONDecoder subclass
         - Callable accepting arbitrary arguments and returning a decoded object
+    :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
     :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each line that
         fails to decode; its `member` attribute always names the archive member being read.
         In strict mode, the same `RecordError` is raised after the callback returns.
