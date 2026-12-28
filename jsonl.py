@@ -50,6 +50,13 @@ _utf_8 = "utf-8"
 _new_line = "\n"
 _new_line_bytes = b"\n"
 
+_bom = "\ufeff"
+_bom_bytes = b"\xef\xbb\xbf"
+_record_separator = "\x1e"  # RFC 7464 JSON Text Sequences record separator
+_record_separator_bytes = b"\x1e"
+_ascii_whitespace = " \t\r\n\x0b\x0c"
+_ascii_whitespace_bytes = b" \t\r\n\x0b\x0c"
+
 _default_decode = json.JSONDecoder().decode
 _default_encode = json.JSONEncoder(
     ensure_ascii=False,  # result can include non-ASCII characters
@@ -557,6 +564,22 @@ def _get_decode(cls, kwargs):
         decode = functools.partial(cls, **kwargs)
     return decode
 
+
+def _strip_line_prefix(line, is_bytes, first, /):
+    """Remove a leading UTF-8 BOM (first line only) and at most one record separator from a line."""
+
+    if is_bytes:
+        if first and line.startswith(_bom_bytes):
+            line = line[len(_bom_bytes) :]
+        if line.startswith(_record_separator_bytes):
+            line = line[1:]
+    else:
+        if first and line.startswith(_bom):
+            line = line[1:]
+        if line.startswith(_record_separator):
+            line = line[1:]
+    return line
+
 # ---------------------------------- Public API ----------------------------------
 
 
@@ -577,8 +600,9 @@ def loader(stream, broken, /, *, cls=None, _on_error=None, **kwargs):
     for lineno, line in enumerate(stream, start=1):
         if is_bytes is None:  # Avoid "isinstance" check on every line after the first one.
             is_bytes = isinstance(line, bytes)
+        stripped = _strip_line_prefix(line, is_bytes, lineno == 1)
         try:
-            yield decode(line.decode(_utf_8) if is_bytes else line)
+            yield decode(stripped.decode(_utf_8) if is_bytes else stripped)
         except Exception as e:
             if _on_error is not None:
                 _on_error(lineno, e)

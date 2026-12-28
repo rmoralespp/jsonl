@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+- **Fixed:** `load`, `loads`, `loader`, and `load_archive` now strip a leading UTF-8 byte order mark (BOM) and tolerate at most one leading JSON Text Sequences record separator (RFC 7464, `0x1E`) per line, so files produced by tools that emit them no longer fail to parse.
+
 ### v1.5.5 (2026-12-23)
 
 - **Security:** Restrict remote input URLs to HTTP and HTTPS, rejecting other schemes (including `file://`) before calling `urllib.request.urlopen`.

@@ -366,3 +366,28 @@ def test_load_with_callable_decoder():
         data = list(jsonl.load(fd, cls=custom_decode))
 
     assert data == [{"KEY": "val"}, [1, 2]]
+
+
+def test_bom_bytes_stream(broken):
+    data = b"\xef\xbb\xbf[1, 2]\n[3]\n"
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        assert tuple(jsonl.load(fd, broken=broken)) == ([1, 2], [3])
+
+
+def test_bom_plain_file(tmp_dir):
+    path = tmp_dir / "bom.jsonl"
+    path.write_bytes(b"\xef\xbb\xbf" + tests.string_data.encode(jsonl._utf_8))
+    assert list(jsonl.load(str(path))) == tests.data
+
+
+def test_bom_compressed_file(tmp_dir):
+    path = tmp_dir / "bom.jsonl.gz"
+    with gzip.open(path, "wb") as fd:
+        fd.write(b"\xef\xbb\xbf" + tests.string_data.encode(jsonl._utf_8))
+    assert list(jsonl.load(str(path))) == tests.data
+
+
+def test_record_separator_bytes_stream():
+    data = b"\x1e[1, 2]\n\x1e[3]\n"
+    with contextlib.closing(io.BytesIO(data)) as fd:
+        assert tuple(jsonl.load(fd)) == ([1, 2], [3])
