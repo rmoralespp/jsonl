@@ -35,7 +35,7 @@ def test_broken_skip():
 
 def test_broken_raise():
     text = '{"a": 1}\ninvalid\n{"b": 2}\n'
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(jsonl.RecordError):
         tests.consume(jsonl.loads(text, broken=False))
 
 
@@ -52,7 +52,7 @@ def test_whitespace_around_json():
 
 def test_whitespace_only_line_raises():
     text = '{"a": 1}\n  \n{"b": 2}\n'
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(jsonl.RecordError):
         tests.consume(jsonl.loads(text, broken=False))
 
 
@@ -70,7 +70,7 @@ def test_bom_is_stripped():
 
 def test_bom_only_stripped_on_first_line():
     text = '{"a": 1}\n\ufeff{"b": 2}\n'
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(jsonl.RecordError):
         tests.consume(jsonl.loads(text))
 
 
@@ -88,13 +88,13 @@ def test_record_separator_after_bom_is_skipped():
 
 def test_record_separator_skips_at_most_one():
     text = '\x1e\x1e{"a": 1}\n'
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(jsonl.RecordError):
         tests.consume(jsonl.loads(text))
 
 
 def test_record_separator_invalid_after_prefix_raises():
     text = "\x1einvalid\n"
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(jsonl.RecordError):
         tests.consume(jsonl.loads(text))
 
 
@@ -106,7 +106,7 @@ def test_record_separator_invalid_after_prefix_skipped_when_broken():
 
 def test_skip_empty_disabled_by_default():
     text = '{"a": 1}\n\n{"b": 2}\n'
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(jsonl.RecordError):
         tests.consume(jsonl.loads(text))
 
 
@@ -131,5 +131,56 @@ def test_skip_empty_record_separator_only_line():
 def test_skip_empty_unicode_whitespace_is_not_blank():
     # Only ASCII whitespace counts as blank: a non-breaking space line stays a broken line.
     text = '{"a": 1}\n\xa0\n{"b": 2}\n'
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(jsonl.RecordError):
         tests.consume(jsonl.loads(text, skip_empty=True))
+
+
+def test_record_error_context_in_strict_mode():
+    text = '{"a": 1}\ninvalid\n{"b": 2}\n'
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.loads(text))
+    error = excinfo.value
+    assert isinstance(error, ValueError)  # RecordError is a ValueError subclass
+    assert error.line_number == 2
+    assert error.raw_line == "invalid\n"
+    assert error.source is None
+    assert error.member is None
+    assert isinstance(error.original, json.JSONDecodeError)
+    assert error.__cause__ is error.original
+
+
+def test_record_error_raw_line_after_prefix_stripping():
+    # raw_line is the line as decoded: BOM and record separator already stripped.
+    text = "\ufeff\x1e{\"a\": 1}\n\x1einvalid\n"
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.loads(text))
+    assert excinfo.value.line_number == 2
+    assert excinfo.value.raw_line == "invalid\n"
+
+
+def test_record_error_line_number_counts_skipped_empty_lines():
+    text = '{"a": 1}\n\n\ninvalid\n'
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.loads(text, skip_empty=True))
+    assert excinfo.value.line_number == 4
+
+
+def test_on_error_collects_every_broken_line():
+    errors = []
+    text = 'bad1\n{"a": 1}\nbad2\n{"b": 2}\nbad3\n'
+    result = list(jsonl.loads(text, broken=True, on_error=errors.append))
+    assert result == [{"a": 1}, {"b": 2}]
+    assert [(error.line_number, error.raw_line) for error in errors] == [
+        (1, "bad1\n"),
+        (3, "bad2\n"),
+        (5, "bad3\n"),
+    ]
+    assert all(isinstance(error, jsonl.RecordError) for error in errors)
+    assert all(error.source is None and error.member is None for error in errors)
+
+
+def test_on_error_is_called_before_raising_in_strict_mode():
+    errors = []
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.loads('bad\n{"a": 1}\n', on_error=errors.append))
+    assert errors == [excinfo.value]

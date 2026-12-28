@@ -4,6 +4,7 @@ import contextlib
 import gzip
 import io
 import json
+import logging
 import os
 import pathlib
 import tempfile
@@ -58,7 +59,7 @@ def test_invalid_json_lines(broken):
         if broken:
             assert tuple(result) == ([1, 2], [3], [4])
         else:
-            with pytest.raises(json.JSONDecodeError):
+            with pytest.raises(jsonl.RecordError):
                 tests.consume(result)
 
 
@@ -68,7 +69,7 @@ def test_invalid_utf8(broken):
         if broken:
             assert tuple(result) == ([1, 2],)
         else:
-            with pytest.raises(UnicodeDecodeError):
+            with pytest.raises(jsonl.RecordError):
                 tests.consume(result)
 
 
@@ -404,7 +405,55 @@ def test_skip_empty_preserves_line_numbers():
     data = b'{"a": 1}\n\n\ninvalid\n'
     with contextlib.closing(io.BytesIO(data)) as fd:
         result = list(
-            jsonl.load(fd, broken=True, skip_empty=True, _on_error=lambda lineno, e: errors.append(lineno)),
+            jsonl.load(fd, broken=True, skip_empty=True, on_error=lambda error: errors.append(error.line_number)),
         )
     assert result == [{"a": 1}]
     assert errors == [4]
+
+
+def test_record_error_source_is_path(tmp_dir):
+    path = tmp_dir / "broken.jsonl"
+    path.write_bytes(b'{"a": 1}\ninvalid\n')
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.load(str(path)))
+    error = excinfo.value
+    assert error.source == str(path)
+    assert error.member is None
+    assert error.line_number == 2
+    assert error.raw_line == b"invalid\n"
+    assert isinstance(error.original, json.JSONDecodeError)
+    assert error.__cause__ is error.original
+
+
+def test_record_error_source_is_none_for_streams():
+    with contextlib.closing(io.BytesIO(b"invalid\n")) as fd:
+        with pytest.raises(jsonl.RecordError) as excinfo:
+            tests.consume(jsonl.load(fd))
+    assert excinfo.value.source is None
+    assert excinfo.value.raw_line == b"invalid\n"
+
+
+def test_record_error_original_is_unicode_decode_error():
+    with contextlib.closing(io.BytesIO(b"\xff\xff\n")) as fd:
+        with pytest.raises(jsonl.RecordError) as excinfo:
+            tests.consume(jsonl.load(fd))
+    assert isinstance(excinfo.value.original, UnicodeDecodeError)
+
+
+def test_on_error_collects_errors_with_source(tmp_dir):
+    errors = []
+    path = tmp_dir / "broken.jsonl"
+    path.write_bytes(b'bad1\n{"a": 1}\nbad2\n')
+    result = list(jsonl.load(str(path), broken=True, on_error=errors.append))
+    assert result == [{"a": 1}]
+    assert [(error.line_number, error.raw_line, error.source) for error in errors] == [
+        (1, b"bad1\n", str(path)),
+        (3, b"bad2\n", str(path)),
+    ]
+
+
+def test_broken_lines_still_log_a_warning_without_on_error(caplog):
+    with contextlib.closing(io.StringIO("invalid\n")) as fd:
+        with caplog.at_level(logging.WARNING, logger="jsonl"):
+            assert list(jsonl.load(fd, broken=True)) == []
+    assert "Broken line at 1" in caplog.text

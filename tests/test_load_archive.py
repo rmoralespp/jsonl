@@ -205,6 +205,47 @@ def test_load_archive_skip_empty(tmp_dir):
 
 def test_load_archive_blank_line_raises_by_default(tmp_dir):
     archivepath = _make_zip_with_blank_lines(tmp_dir)
-    _name, data = next(jsonl.load_archive(archivepath))
-    with pytest.raises(ValueError):  # json.JSONDecodeError is a ValueError subclass
+    members = jsonl.load_archive(archivepath)  # Keep the generator alive while consuming.
+    _name, data = next(members)
+    with pytest.raises(jsonl.RecordError):
         tests.consume(data)
+
+
+def _make_zip_with_broken_members(tmp_dir):
+    root_dir = tmp_dir / "archive"
+    root_dir.mkdir(parents=True, exist_ok=True)
+    with open(root_dir / "file1.jsonl", "wb") as fp:
+        fp.write(b'{"a": 1}\nbad1\n')
+    with open(root_dir / "file2.jsonl", "wb") as fp:
+        fp.write(b'bad2\n{"b": 2}\nbad3\n')
+    return shutil.make_archive(str(tmp_dir / "myarchive"), "zip", root_dir=root_dir, base_dir=".")
+
+
+def test_load_archive_on_error_reports_member(tmp_dir):
+    errors = []
+    archivepath = _make_zip_with_broken_members(tmp_dir)
+    result = {
+        name: list(data)
+        for name, data in jsonl.load_archive(archivepath, broken=True, on_error=errors.append)
+    }
+    assert result == {"file1.jsonl": [{"a": 1}], "file2.jsonl": [{"b": 2}]}
+    reported = sorted((error.member, error.line_number, error.raw_line) for error in errors)
+    assert reported == [
+        ("file1.jsonl", 2, b"bad1\n"),
+        ("file2.jsonl", 1, b"bad2\n"),
+        ("file2.jsonl", 3, b"bad3\n"),
+    ]
+    assert all(error.source == archivepath for error in errors)
+
+
+def test_load_archive_record_error_carries_member_and_source(tmp_dir):
+    archivepath = _make_zip_with_broken_members(tmp_dir)
+    raised = {}
+    for name, data in jsonl.load_archive(archivepath):
+        with pytest.raises(jsonl.RecordError) as excinfo:
+            tests.consume(data)
+        raised[name] = excinfo.value
+    assert raised["file1.jsonl"].line_number == 2
+    assert raised["file2.jsonl"].line_number == 1
+    assert all(error.member == name for name, error in raised.items())
+    assert all(error.source == archivepath for error in raised.values())

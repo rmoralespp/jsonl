@@ -5,6 +5,7 @@ import errno
 import gzip
 import importlib.metadata
 import io
+import json
 import logging
 import os
 import shutil
@@ -607,3 +608,22 @@ def test_skip_empty_archive_input(tmp_dir, capsys):
         zf.writestr("file1.jsonl", "[1]\n\n[2]\n")
     assert jsonl.main(["--skip-empty", str(archive)]) == 0
     assert capsys.readouterr().out == "[1]\n[2]\n"
+
+
+def test_record_error_with_non_decode_original_returns_runtime_error(monkeypatch, capsys):
+    def raise_record_error(*args, **kwargs):
+        raise jsonl.RecordError(RuntimeError("boom"), raw_line="bad\n", line_number=1)
+
+    monkeypatch.setattr(jsonl, "_cli_records", raise_record_error)
+    assert jsonl.main(["input.jsonl"]) == 3
+    assert "jsonl: error: boom" in capsys.readouterr().err
+
+
+def test_bare_decode_error_returns_invalid_record_exit_code(monkeypatch):
+    # A decode error raised outside the record layer (e.g. while decoding a
+    # text stream during iteration) still maps to the invalid-record exit code.
+    def raise_decode_error(*args, **kwargs):
+        raise json.JSONDecodeError("Expecting value", "bad", 0)
+
+    monkeypatch.setattr(jsonl, "_cli_records", raise_decode_error)
+    assert jsonl.main(["input.jsonl"]) == 1

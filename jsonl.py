@@ -12,6 +12,7 @@ __all__ = [
     "loader",
     "loads",
     "load_archive",
+    "RecordError",
     "dump_archive",
     "main",
 ]
@@ -197,6 +198,16 @@ def _looks_like_url(value, /):
     if not parsed.hostname:
         raise ValueError("HTTP and HTTPS URLs must include a hostname.")
     return True
+
+
+def _get_source_name(source, /):
+    """Return the path or URL identifying a source, or None for anonymous streams."""
+
+    if _looks_like_url(source):
+        return source.full_url if isinstance(source, urllib.request.Request) else source
+    if isinstance(source, _path_types):
+        return _get_path(source)
+    return None
 
 
 def _get_response_encoding(response, /):
@@ -591,6 +602,35 @@ def _is_blank_line(line, is_bytes, /):
 # ---------------------------------- Public API ----------------------------------
 
 
+class RecordError(ValueError):
+    """
+    Error for a line that could not be decoded, carrying its reading context.
+
+    Raised by the reading functions in strict mode instead of the bare decoder
+    exception, and passed to the `on_error` callback for each broken line.
+    The original decoder exception is available as `original` and is also
+    chained as `__cause__`.
+
+    Attributes:
+        original: The original exception raised while decoding the line.
+        raw_line (str | bytes): The line that failed to decode, after prefix
+            normalization (a leading BOM or record separator is already stripped).
+        line_number (int): Physical line number within the source (or member).
+        source (str | None): Path or URL of the source, or `None` when the
+            source has no name (e.g. `loads()` or an anonymous stream).
+        member (str | None): Archive member name, or `None` outside archives.
+    """
+
+    def __init__(self, original, /, *, raw_line, line_number, source=None, member=None):
+        super().__init__(str(original))
+        self.original = original
+        self.raw_line = raw_line
+        self.line_number = line_number
+        self.source = source
+        self.member = member
+        self.__cause__ = original
+
+
 def dumper(iterable, /, *, text_mode=True, cls=None, **kwargs):
     """Dump an iterable of objects into JSON Lines format."""
 
@@ -600,7 +640,7 @@ def dumper(iterable, /, *, text_mode=True, cls=None, **kwargs):
         yield _get_line(value, text_mode)
 
 
-def loader(stream, broken, /, *, cls=None, skip_empty=False, _on_error=None, **kwargs):
+def loader(stream, broken, /, *, cls=None, skip_empty=False, on_error=None, _source=None, _member=None, **kwargs):
     """Load a JSON Lines formatted stream into an object iterator."""
 
     decode = _get_decode(cls, kwargs)
@@ -614,15 +654,17 @@ def loader(stream, broken, /, *, cls=None, skip_empty=False, _on_error=None, **k
         try:
             yield decode(stripped.decode(_utf_8) if is_bytes else stripped)
         except Exception as e:
-            if _on_error is not None:
-                _on_error(lineno, e)
+            error = RecordError(e, raw_line=stripped, line_number=lineno, source=_source, member=_member)
+            if on_error is not None:
+                on_error(error)
             _logger.warning("Broken line at %s: %s", lineno, e)
             if not broken:
-                raise
+                raise error from e
 
 
 def _load_stream(
-    stream, broken, /, *, extension=None, encoding=None, cls=None, skip_empty=False, _on_error=None, **kwargs,
+    stream, broken, /, *, extension=None, encoding=None, cls=None, skip_empty=False, on_error=None,
+    _source=None, _member=None, **kwargs,
 ):
     """Load records from a text or binary stream with transparent decompression."""
 
@@ -630,15 +672,20 @@ def _load_stream(
         with _decompress_stream(stream, extension=extension) as binary_stream:
             if encoding is None:
                 yield from loader(
-                    binary_stream, broken, cls=cls, skip_empty=skip_empty, _on_error=_on_error, **kwargs,
+                    binary_stream, broken, cls=cls, skip_empty=skip_empty, on_error=on_error,
+                    _source=_source, _member=_member, **kwargs,
                 )
             else:
                 with io.TextIOWrapper(binary_stream, encoding=encoding) as text_stream:
                     yield from loader(
-                        text_stream, broken, cls=cls, skip_empty=skip_empty, _on_error=_on_error, **kwargs,
+                        text_stream, broken, cls=cls, skip_empty=skip_empty, on_error=on_error,
+                        _source=_source, _member=_member, **kwargs,
                     )
     else:
-        yield from loader(stream, broken, cls=cls, skip_empty=skip_empty, _on_error=_on_error, **kwargs)
+        yield from loader(
+            stream, broken, cls=cls, skip_empty=skip_empty, on_error=on_error,
+            _source=_source, _member=_member, **kwargs,
+        )
 
 
 def dumps(iterable, /, *, cls=None, **kwargs):
@@ -654,13 +701,15 @@ def dumps(iterable, /, *, cls=None, **kwargs):
     return "".join(dumper(iterable, text_mode=True, cls=cls, **kwargs))
 
 
-def loads(text, /, *, broken=False, cls=None, skip_empty=False, **kwargs):
+def loads(text, /, *, broken=False, cls=None, skip_empty=False, on_error=None, **kwargs):
     """
     Deserialize a JSON Lines formatted string into an object iterator.
 
     :param str text: JSON Lines formatted string.
     :param bool broken: If true, skip broken lines (only logging a warning).
     :param bool skip_empty: If true, skip empty or whitespace-only lines instead of treating them as broken lines.
+    :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each broken line.
+        In strict mode, the same `RecordError` is raised after the callback returns.
 
     :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
         - JSONDecoder subclass
@@ -672,7 +721,7 @@ def loads(text, /, *, broken=False, cls=None, skip_empty=False, **kwargs):
 
     # io.StringIO iteration is C-implemented and yields lines lazily without
     # allocating an intermediate list, unlike str.splitlines().
-    yield from loader(io.StringIO(text), broken, cls=cls, skip_empty=skip_empty, **kwargs)
+    yield from loader(io.StringIO(text), broken, cls=cls, skip_empty=skip_empty, on_error=on_error, **kwargs)
 
 
 def dump(iterable, file, /, *, opener=None, text_mode=True, cls=None, **kwargs):
@@ -813,7 +862,10 @@ def dump_fork(
         close_writers()
 
 
-def load(source, /, *, opener=None, broken=False, cls=None, skip_empty=False, _on_error=None, **kwargs):
+def load(
+    source, /, *, opener=None, broken=False, cls=None, skip_empty=False, on_error=None, _source=None, _member=None,
+    **kwargs,
+):
     """
     Deserialize a UTF-8 encoded JSON Lines source—such as a filename, URL, or file-like object—into an object iterator.
 
@@ -831,23 +883,34 @@ def load(source, /, *, opener=None, broken=False, cls=None, skip_empty=False, _o
     :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
         - JSONDecoder subclass
         - Callable accepting arbitrary arguments and returning a decoded object
-    :param _on_error: Callback for reporting errors
+    :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each line that
+        fails to decode. In strict mode, the same `RecordError` is raised after the callback returns.
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[Any]
     """
 
+    if _source is None:
+        _source = _get_source_name(source)
+
     with _open_source(source, opener=opener) as opened:
         if opened is None:
-            yield from loader(source, broken, cls=cls, skip_empty=skip_empty, _on_error=_on_error, **kwargs)
+            yield from loader(
+                source, broken, cls=cls, skip_empty=skip_empty, on_error=on_error, _source=_source,
+                _member=_member, **kwargs,
+            )
         else:
             stream, encoding = opened
             if encoding is None:
-                yield from loader(stream, broken, cls=cls, skip_empty=skip_empty, _on_error=_on_error, **kwargs)
+                yield from loader(
+                    stream, broken, cls=cls, skip_empty=skip_empty, on_error=on_error, _source=_source,
+                    _member=_member, **kwargs,
+                )
             else:
                 with io.TextIOWrapper(stream, encoding=encoding) as text_stream:
                     yield from loader(
-                        text_stream, broken, cls=cls, skip_empty=skip_empty, _on_error=_on_error, **kwargs,
+                        text_stream, broken, cls=cls, skip_empty=skip_empty, on_error=on_error, _source=_source,
+                        _member=_member, **kwargs,
                     )
 
 
@@ -862,7 +925,7 @@ def load_archive(
     chunk_size=64 * 1024,
     cls=None,
     skip_empty=False,
-    _on_error=None,
+    on_error=None,
     **kwargs,
 ):
     """
@@ -894,12 +957,15 @@ def load_archive(
     :param Optional[type[json.JSONDecoder] | Callable[..., Any]] cls: Custom decoder (defaults to `json.JSONDecoder`)
         - JSONDecoder subclass
         - Callable accepting arbitrary arguments and returning a decoded object
-    :param _on_error: Callback for reporting errors
+    :param Optional[Callable] on_error: Callback invoked with a `RecordError` for each line that
+        fails to decode; its `member` attribute always names the archive member being read.
+        In strict mode, the same `RecordError` is raised after the callback returns.
     :param Unpack[dict] kwargs: keyword arguments used to pass the Custom decoder (`cls`).
 
     :rtype: Iterator[tuple[str, Iterator[Any]]]
     """
 
+    source_name = _get_source_name(file)
     is_url = _looks_like_url(file)
     if not is_url and isinstance(file, _path_types):
         file = _get_path(file)
@@ -928,7 +994,8 @@ def load_archive(
         for filename, member in members:
             with _xfile(filename, member) as fp:
                 it = load(
-                    fp, opener=opener, broken=broken, cls=cls, skip_empty=skip_empty, _on_error=_on_error, **kwargs,
+                    fp, opener=opener, broken=broken, cls=cls, skip_empty=skip_empty, on_error=on_error,
+                    _source=source_name, _member=filename, **kwargs,
                 )
                 yield (filename, it)
 
@@ -1035,9 +1102,9 @@ class _BrokenRecordReporter:
     def __init__(self):
         self.count = 0
 
-    def __call__(self, lineno, error):
+    def __call__(self, error):
         self.count += 1
-        print("jsonl: Broken line at {}: {}".format(lineno, error), file=sys.stderr)
+        print("jsonl: Broken line at {}: {}".format(error.line_number, error), file=sys.stderr)
 
 
 def _cli_archive_records(file, broken, pattern, on_error, /, *, skip_empty=False):
@@ -1045,7 +1112,7 @@ def _cli_archive_records(file, broken, pattern, on_error, /, *, skip_empty=False
 
     found = False
     for _name, items in load_archive(
-        file, pattern=pattern, broken=broken, skip_empty=skip_empty, _on_error=on_error,
+        file, pattern=pattern, broken=broken, skip_empty=skip_empty, on_error=on_error,
     ):
         found = True
         yield from items
@@ -1083,7 +1150,7 @@ def _cli_remote_records(infile, broken, member, on_error, /, *, skip_empty=False
                 broken,
                 encoding=encoding,
                 skip_empty=skip_empty,
-                _on_error=on_error,
+                on_error=on_error,
             )
             return
 
@@ -1107,7 +1174,7 @@ def _cli_remote_records(infile, broken, member, on_error, /, *, skip_empty=False
                 broken,
                 encoding=encoding,
                 skip_empty=skip_empty,
-                _on_error=on_error,
+                on_error=on_error,
             )
 
 
@@ -1119,9 +1186,9 @@ def _cli_records(infile, broken, member, on_error, /, *, skip_empty=False):
     elif member is not None or _is_archive_path(infile):
         yield from _cli_archive_records(infile, broken, member, on_error, skip_empty=skip_empty)
     elif infile is None or infile == "-":
-        yield from load(sys.stdin.buffer, broken=broken, skip_empty=skip_empty, _on_error=on_error)
+        yield from load(sys.stdin.buffer, broken=broken, skip_empty=skip_empty, on_error=on_error)
     else:
-        yield from load(infile, broken=broken, skip_empty=skip_empty, _on_error=on_error)
+        yield from load(infile, broken=broken, skip_empty=skip_empty, on_error=on_error)
 
 
 @contextlib.contextmanager
@@ -1347,6 +1414,14 @@ def main(argv=None):
             _cli_write(records, outfile, encoder_kwargs)
         else:
             _cli_split(records, infile, outfile, args.split, encoder_kwargs)
+    except RecordError as exc:
+        # Strict mode raises the failing line as a RecordError wrapping the
+        # original decode failure, which the reporter already described.
+        if isinstance(exc.original, (json.JSONDecodeError, UnicodeDecodeError)):
+            exit_code = _EXIT_INVALID_RECORD
+        else:
+            print("jsonl: error: {}".format(exc), file=sys.stderr)
+            exit_code = _EXIT_RUNTIME_ERROR
     except (json.JSONDecodeError, UnicodeDecodeError):
         # Recoverable parsing error without --broken: the reporter already described it.
         exit_code = _EXIT_INVALID_RECORD
