@@ -163,11 +163,16 @@ exception as `original`. Pass an `on_error` callback to be notified of every mal
 either mode; in strict mode the callback runs before the `RecordError` is raised. Exceptions
 raised by the callback itself propagate.
 
-Only decoding failures count as broken lines: a `ValueError` from the decoder (such as
-`json.JSONDecodeError` or `UnicodeDecodeError`) becomes a `RecordError`, while any other
-exception raised by a custom decoder — for example, a `RuntimeError` caused by a bug in the
-decoder itself — propagates immediately in both modes. It is not wrapped in a `RecordError`,
-not passed to `on_error`, and not skipped when `broken=True`.
+Only explicitly classified decoding failures count as broken lines. The public
+`jsonl.RecordDecodeError` is the exception custom decoders should raise when a record is
+malformed. The built-in JSON decoder and supported third-party decoders' parse exceptions
+(`orjson`, `msgspec`, and `rapidjson`) are translated to `RecordDecodeError`; invalid UTF-8
+in binary sources is translated as well. These errors are wrapped in `RecordError`, reported
+to `on_error`, and skipped when `broken=True`.
+
+Any other exception raised by a custom decoder — including a plain `ValueError` caused by an
+internal bug — propagates immediately in both modes. It is not wrapped in `RecordError`, not
+passed to `on_error`, and not skipped when `broken=True`.
 
 The `UnicodeDecodeError` case applies to binary sources. With text streams and URL loads, the
 stream is decoded while it is iterated, so invalid bytes raise a bare `UnicodeDecodeError`
