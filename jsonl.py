@@ -614,11 +614,11 @@ class RecordError(ValueError):
 
     Raised by the reading functions in strict mode instead of the bare decoder
     exception, and passed to the `on_error` callback for each broken line.
-    The original decoder exception is available as `original` and is also
-    chained as `__cause__`.
+    The classified RecordDecodeError is available as `original` and is also
+    chained as `__cause__`; its own `__cause__` retains the concrete parser error.
 
     Attributes:
-        original: The original exception raised while decoding the line.
+        original: The RecordDecodeError raised for the malformed record.
         raw_line (str | bytes): The line that failed to decode, after prefix
             normalization (a leading BOM or record separator is already stripped).
         line_number (int): Physical line number within the source (or member).
