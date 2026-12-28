@@ -653,7 +653,9 @@ def loader(stream, broken, /, *, cls=None, skip_empty=False, on_error=None, _sou
             continue
         try:
             yield decode(stripped.decode(_utf_8) if is_bytes else stripped)
-        except Exception as e:
+        except ValueError as e:
+            # Only decoding failures (ValueError) count as broken lines; any
+            # other exception from a custom decoder is a bug and propagates.
             error = RecordError(e, raw_line=stripped, line_number=lineno, source=_source, member=_member)
             if on_error is not None:
                 on_error(error)
@@ -1414,14 +1416,10 @@ def main(argv=None):
             _cli_write(records, outfile, encoder_kwargs)
         else:
             _cli_split(records, infile, outfile, args.split, encoder_kwargs)
-    except RecordError as exc:
+    except RecordError:
         # Strict mode raises the failing line as a RecordError wrapping the
-        # original decode failure, which the reporter already described.
-        if isinstance(exc.original, (json.JSONDecodeError, UnicodeDecodeError)):
-            exit_code = _EXIT_INVALID_RECORD
-        else:
-            print("jsonl: error: {}".format(exc), file=sys.stderr)
-            exit_code = _EXIT_RUNTIME_ERROR
+        # decode failure, which the reporter already described.
+        exit_code = _EXIT_INVALID_RECORD
     except (json.JSONDecodeError, UnicodeDecodeError):
         # Recoverable parsing error without --broken: the reporter already described it.
         exit_code = _EXIT_INVALID_RECORD

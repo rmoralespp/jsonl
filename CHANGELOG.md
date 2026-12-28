@@ -4,6 +4,7 @@
 
 - **Added:** Public `RecordError` exception and `on_error` callback for `load`, `loads`, `loader`, and `load_archive`. In strict mode, a line that fails to decode now raises `RecordError` (a `ValueError` subclass) carrying the raw line, the physical line number, the source, and the archive member, with the original decoder exception attached as `original` and chained as `__cause__`; in broken mode, the same object is passed to `on_error` for every broken line.
 - **Added:** `skip_empty` option for `load`, `loads`, `loader`, and `load_archive`, plus a `--skip-empty` CLI flag, to ignore empty or whitespace-only lines instead of treating them as broken lines. Skipped lines still count toward line numbers, so reported line numbers keep matching the input file.
+- **Changed:** Only decoding failures (`ValueError`, including `json.JSONDecodeError` and `UnicodeDecodeError`) are treated as broken lines. Any other exception raised by a custom decoder (e.g. `RuntimeError`) is a decoder bug, not a malformed record: it now propagates immediately in broken mode instead of being silently skipped, and in strict mode it propagates unwrapped instead of being raised as a `RecordError`.
 - **Fixed:** `load`, `loads`, `loader`, and `load_archive` now strip a leading UTF-8 byte order mark (BOM) and tolerate at most one leading JSON Text Sequences record separator (RFC 7464, `0x1E`) per line, so files produced by tools that emit them no longer fail to parse.
 
 ### v1.5.5 (2026-12-23)

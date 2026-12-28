@@ -610,11 +610,14 @@ def test_skip_empty_archive_input(tmp_dir, capsys):
     assert capsys.readouterr().out == "[1]\n[2]\n"
 
 
-def test_record_error_with_non_decode_original_returns_runtime_error(monkeypatch, capsys):
-    def raise_record_error(*args, **kwargs):
-        raise jsonl.RecordError(RuntimeError("boom"), raw_line="bad\n", line_number=1)
+def test_decoder_failure_returns_runtime_error(monkeypatch, capsys):
+    # A non-decode decoder failure (e.g. a RuntimeError from a custom decoder)
+    # is not a broken record: it propagates out of the record layer unwrapped
+    # and maps to the generic runtime-error exit code.
+    def raise_runtime_error(*args, **kwargs):
+        raise RuntimeError("boom")
 
-    monkeypatch.setattr(jsonl, "_cli_records", raise_record_error)
+    monkeypatch.setattr(jsonl, "_cli_records", raise_runtime_error)
     assert jsonl.main(["input.jsonl"]) == 3
     assert "jsonl: error: boom" in capsys.readouterr().err
 

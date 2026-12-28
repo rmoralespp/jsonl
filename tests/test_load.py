@@ -440,6 +440,17 @@ def test_record_error_original_is_unicode_decode_error():
     assert isinstance(excinfo.value.original, UnicodeDecodeError)
 
 
+def test_broken_invalid_utf8_reports_unicode_decode_error():
+    errors = []
+    with contextlib.closing(io.BytesIO(b'{"a": 1}\n\xff\xff\n{"b": 2}\n')) as fd:
+        result = list(jsonl.load(fd, broken=True, on_error=errors.append))
+    assert result == [{"a": 1}, {"b": 2}]
+    assert len(errors) == 1
+    assert isinstance(errors[0], jsonl.RecordError)
+    assert isinstance(errors[0].original, UnicodeDecodeError)
+    assert errors[0].line_number == 2
+
+
 def test_on_error_collects_errors_with_source(tmp_dir):
     errors = []
     path = tmp_dir / "broken.jsonl"

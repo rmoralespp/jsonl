@@ -184,3 +184,37 @@ def test_on_error_is_called_before_raising_in_strict_mode():
     with pytest.raises(jsonl.RecordError) as excinfo:
         tests.consume(jsonl.loads('bad\n{"a": 1}\n', on_error=errors.append))
     assert errors == [excinfo.value]
+
+
+def test_broken_custom_decoder_failure_propagates():
+    def decoder(line):
+        raise RuntimeError("decoder implementation failed")
+
+    errors = []
+    with pytest.raises(RuntimeError, match="decoder implementation failed"):
+        tests.consume(jsonl.loads('{"a": 1}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert errors == []
+
+
+def test_strict_custom_decoder_failure_is_not_wrapped():
+    def decoder(line):
+        raise RuntimeError("decoder implementation failed")
+
+    with pytest.raises(RuntimeError, match="decoder implementation failed") as excinfo:
+        tests.consume(jsonl.loads('{"a": 1}\n', cls=decoder))
+    assert not isinstance(excinfo.value, jsonl.RecordError)
+
+
+def test_broken_custom_decoder_decode_error_is_recovered():
+    def decoder(line):
+        if line == "bad":
+            raise json.JSONDecodeError("Expecting value", line, 0)
+        return json.loads(line)
+
+    errors = []
+    result = list(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert result == [{"a": 1}, {"b": 2}]
+    assert len(errors) == 1
+    assert isinstance(errors[0], jsonl.RecordError)
+    assert isinstance(errors[0].original, json.JSONDecodeError)
+    assert errors[0].line_number == 2
