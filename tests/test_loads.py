@@ -221,20 +221,19 @@ def test_strict_custom_decoder_failure_is_not_wrapped():
     assert not isinstance(excinfo.value, jsonl.RecordError)
 
 
-def test_broken_custom_decoder_decode_error_is_recovered():
+def test_broken_custom_decoder_decode_error_propagates():
+    # Only the built-in decoder is translated: a decoder passed via `cls`
+    # raising even a json.JSONDecodeError propagates untouched instead of
+    # being classified as a broken line.
     def decoder(line):
-        if line == "bad":
+        if line.strip() == "bad":
             raise json.JSONDecodeError("Expecting value", line, 0)
         return json.loads(line)
 
     errors = []
-    result = list(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
-    assert result == [{"a": 1}, {"b": 2}]
-    assert len(errors) == 1
-    assert isinstance(errors[0], jsonl.RecordError)
-    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
-    assert isinstance(errors[0].original.__cause__, json.JSONDecodeError)
-    assert errors[0].line_number == 2
+    with pytest.raises(json.JSONDecodeError, match="Expecting value"):
+        tests.consume(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert errors == []
 
 
 def test_custom_decoder_value_error_propagates_even_when_broken():
@@ -250,7 +249,7 @@ def test_custom_decoder_value_error_propagates_even_when_broken():
 
 def test_custom_decoder_record_decode_error_is_recovered():
     def decoder(line):
-        if line == "bad":
+        if line.strip() == "bad":
             raise jsonl.RecordDecodeError("invalid record")
         return json.loads(line)
 
@@ -290,9 +289,10 @@ def test_custom_decoder_unicode_decode_error_propagates():
     assert errors == []
 
 
-def test_msgspec_decode_error_is_translated_to_record_decode_error():
+def test_msgspec_decode_error_propagates_instead_of_being_translated():
     # msgspec is an optional dependency: a faithful stand-in exception carrying
-    # its real module and class name exercises the type-based recognition.
+    # its real module and class name. Decoders passed via `cls` are not
+    # translated, so its native decode error propagates untouched.
     msgspec_decode_error = type("DecodeError", (ValueError,), {"__module__": "msgspec"})
 
     def decoder(line):
@@ -301,18 +301,16 @@ def test_msgspec_decode_error_is_translated_to_record_decode_error():
         return json.loads(line)
 
     errors = []
-    result = list(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
-    assert result == [{"a": 1}, {"b": 2}]
-    assert len(errors) == 1
-    assert isinstance(errors[0], jsonl.RecordError)
-    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
-    assert isinstance(errors[0].original.__cause__, msgspec_decode_error)
-    assert errors[0].line_number == 2
+    with pytest.raises(msgspec_decode_error, match="invalid record") as excinfo:
+        tests.consume(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert not isinstance(excinfo.value, jsonl.RecordError)
+    assert errors == []
 
 
-def test_rapidjson_decode_error_is_translated_to_record_decode_error():
+def test_rapidjson_decode_error_propagates_instead_of_being_translated():
     # python-rapidjson is an optional dependency: a faithful stand-in exception
-    # carrying its real module and class name exercises the recognition.
+    # carrying its real module and class name. Decoders passed via `cls` are
+    # not translated, so its native decode error propagates untouched.
     rapidjson_decode_error = type("JSONDecodeError", (ValueError,), {"__module__": "rapidjson"})
 
     def decoder(line):
@@ -321,10 +319,7 @@ def test_rapidjson_decode_error_is_translated_to_record_decode_error():
         return json.loads(line)
 
     errors = []
-    result = list(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
-    assert result == [{"a": 1}, {"b": 2}]
-    assert len(errors) == 1
-    assert isinstance(errors[0], jsonl.RecordError)
-    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
-    assert isinstance(errors[0].original.__cause__, rapidjson_decode_error)
-    assert errors[0].line_number == 2
+    with pytest.raises(rapidjson_decode_error, match="invalid record") as excinfo:
+        tests.consume(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
+    assert not isinstance(excinfo.value, jsonl.RecordError)
+    assert errors == []

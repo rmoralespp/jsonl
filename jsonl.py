@@ -568,9 +568,9 @@ def _get_encode(cls, kwargs):
 
 def _get_decode(cls, kwargs):
     if not (cls or kwargs):
-        decode = _default_decode
+        decode = _translate_decode_errors(_default_decode)
     elif not cls:
-        decode = json.JSONDecoder(**kwargs).decode
+        decode = _translate_decode_errors(json.JSONDecoder(**kwargs).decode)
     elif _issubclass(cls, json.JSONDecoder):
         decode = cls(**kwargs).decode
     else:
@@ -605,7 +605,15 @@ def _is_blank_line(line, is_bytes, /):
 
 
 class RecordDecodeError(ValueError):
-    """Raised by a decoder when an input record is malformed."""
+    """
+    Raised by a decoder when an input record is malformed.
+
+    This is the only decoder exception the reading functions classify as a
+    broken line. The built-in JSON decoder's parse failures are translated
+    to it; a decoder passed via `cls` is not translated, so it must raise
+    `RecordDecodeError` itself for its failures to be classified — any other
+    exception it raises propagates.
+    """
 
 
 class RecordError(ValueError):
@@ -637,23 +645,16 @@ class RecordError(ValueError):
         self.__cause__ = original
 
 
-def _is_known_decode_error(error, /):
-    """Return whether an exception identifies malformed JSON from a supported decoder."""
+def _translate_decode_errors(decode, /):
+    """Wrap the built-in decoder, translating its parse failures to RecordDecodeError."""
 
-    if isinstance(error, json.JSONDecodeError):
-        return True
-    error_type = type(error)
-    module = error_type.__module__.split(".", 1)[0]
-    name = error_type.__name__
-    # Recognition is by declared decode-error type, not by ValueError
-    # inheritance: only the exception type a decoder documents for malformed
-    # input classifies a record as broken, so a plain ValueError raised by a
-    # decoder bug still propagates. Optional dependencies are matched by
-    # module and class name instead of being imported just for recognition.
-    if module == "msgspec" and name == "DecodeError":
-        return True
-    # python-rapidjson exposes its own JSONDecodeError type.
-    return module == "rapidjson" and name == "JSONDecodeError"
+    def translated(value, /):
+        try:
+            return decode(value)
+        except json.JSONDecodeError as e:
+            raise RecordDecodeError(str(e)) from e
+
+    return translated
 
 
 def dumper(iterable, /, *, text_mode=True, cls=None, **kwargs):
@@ -688,11 +689,6 @@ def loader(stream, broken, /, *, cls=None, skip_empty=False, on_error=None, _sou
                 result = decode(value)
             except RecordDecodeError as e:
                 decode_error = e
-            except Exception as e:
-                if not _is_known_decode_error(e):
-                    raise
-                decode_error = RecordDecodeError(str(e))
-                decode_error.__cause__ = e
 
         if decode_error is not None:
             error = RecordError(
@@ -1477,10 +1473,13 @@ def main(argv=None):
             _cli_split(records, infile, outfile, args.split, encoder_kwargs)
     except RecordError:
         # Strict mode raises the failing line as a RecordError wrapping the
-        # decode failure, which the reporter already described.
+        # RecordDecodeError translated from the built-in decoder's parse
+        # failure, which the reporter already described.
         exit_code = _EXIT_INVALID_RECORD
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        # Recoverable parsing error without --broken: the reporter already described it.
+    except UnicodeDecodeError:
+        # Text streams and URL loads are decoded while the stream is
+        # iterated, outside the loader's classification, so invalid bytes
+        # arrive here bare instead of wrapped in a RecordError.
         exit_code = _EXIT_INVALID_RECORD
     except OSError as exc:
         # A downstream consumer closed early (e.g. `jsonl big.jsonl | head`).
