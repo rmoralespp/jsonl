@@ -976,8 +976,13 @@ def load_archive(
     if not is_url and isinstance(file, _path_types):
         file = _get_path(file)
 
-    with tempfile.TemporaryDirectory() as tmp:
-
+    # The staging directory is only needed to download a remote archive, and it
+    # is removed by the `finally` below rather than by `TemporaryDirectory`:
+    # that class cleans up through a weakref finalizer, which can fire before
+    # this generator is finalized when a consumer abandons it inside a
+    # reference cycle, leaking a ResourceWarning.
+    tmp = tempfile.mkdtemp() if is_url else None
+    try:
         if is_url:
             if opener is not None:
                 raise ValueError("Custom opener is not supported for URLs or Request objects.")
@@ -1004,6 +1009,9 @@ def load_archive(
                     _source=source_name, _member=filename, **kwargs,
                 )
                 yield (filename, it)
+    finally:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def dump_archive(
@@ -1131,10 +1139,14 @@ def _cli_archive_records(file, broken, pattern, on_error, /, *, skip_empty=False
 def _cli_staged_archive_records(source, prefix, broken, pattern, on_error, /, *, skip_empty=False):
     """Stage a remote archive once, then yield records from its selected members."""
 
-    with tempfile.TemporaryDirectory() as tmp:
+    # See `load_archive` for why this is not a `TemporaryDirectory`.
+    tmp = tempfile.mkdtemp()
+    try:
         archive = os.path.join(tmp, "archive")
         _copy_stream_to_file(source, archive, prefix=prefix)
         yield from _cli_archive_records(archive, broken, pattern, on_error, skip_empty=skip_empty)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _cli_remote_records(infile, broken, member, on_error, /, *, skip_empty=False):
