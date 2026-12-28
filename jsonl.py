@@ -977,12 +977,11 @@ def load_archive(
     if not is_url and isinstance(file, _path_types):
         file = _get_path(file)
 
-    # The staging directory is only needed to download a remote archive, and it
-    # is removed by the `finally` below rather than by `TemporaryDirectory`:
-    # that class cleans up through a weakref finalizer, which can fire before
-    # this generator is finalized when a consumer abandons it inside a
-    # reference cycle, leaking a ResourceWarning.
-    tmp = tempfile.mkdtemp() if is_url else None
+    # Only remote archives need a staging directory. It is removed by `cleanup()` from the
+    # `finally` below, not a `with` block: the directory lives across the yields of this
+    # generator, which a consumer may abandon early, so removal must be deterministic and
+    # detach the weakref finalizer, which can fire first and leak a ResourceWarning.
+    tmp = tempfile.TemporaryDirectory() if is_url else None
     try:
         if is_url:
             if opener is not None:
@@ -990,7 +989,7 @@ def load_archive(
 
             # If a URL or request obj is provided, first download the file incrementally
             # to avoid loading the entire file into memory.
-            tmp_path = os.path.join(tmp, "archive")
+            tmp_path = os.path.join(tmp.name, "archive")
             with urllib.request.urlopen(file) as src_fd:
                 _copy_stream_to_file(src_fd, tmp_path, chunk_size=chunk_size)
             file = tmp_path
@@ -1012,7 +1011,7 @@ def load_archive(
                 yield (filename, it)
     finally:
         if tmp is not None:
-            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.cleanup()
 
 
 def dump_archive(
@@ -1140,14 +1139,15 @@ def _cli_archive_records(file, broken, pattern, on_error, /, *, skip_empty=False
 def _cli_staged_archive_records(source, prefix, broken, pattern, on_error, /, *, skip_empty=False):
     """Stage a remote archive once, then yield records from its selected members."""
 
-    # See `load_archive` for why this is not a `TemporaryDirectory`.
-    tmp = tempfile.mkdtemp()
+    # See `load_archive` for why the staging directory is cleaned up with
+    # `cleanup()` from the `finally` instead of a `with` block.
+    tmp = tempfile.TemporaryDirectory()
     try:
-        archive = os.path.join(tmp, "archive")
+        archive = os.path.join(tmp.name, "archive")
         _copy_stream_to_file(source, archive, prefix=prefix)
         yield from _cli_archive_records(archive, broken, pattern, on_error, skip_empty=skip_empty)
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.cleanup()
 
 
 def _cli_remote_records(infile, broken, member, on_error, /, *, skip_empty=False):
