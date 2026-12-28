@@ -87,7 +87,7 @@ manifest and does not publish all shards atomically: if input processing fails, 
 By default, the **first** invalid record aborts processing. With `--broken`, invalid records are
 skipped and reported to stderr (with the input line number when available) while the rest continue.
 `--broken` covers only recoverable JSON parsing errors; I/O, filesystem, archive, and compression
-errors always abort. With `--skip-empty`, empty lines and lines containing only whitespace are
+errors always abort. With `--skip-empty`, empty lines and lines containing only ASCII whitespace are
 ignored instead of counting as invalid records.
 
 !!! tip "Atomic output files"

@@ -12,9 +12,9 @@ jsonl.load_archive(
     pwd=None,
     opener=None,
     broken=False,
+    chunk_size=64 * 1024,
     cls=None,
     skip_empty=False,
-    chunk_size=64 * 1024,
     **kwargs,
 )
 ```
