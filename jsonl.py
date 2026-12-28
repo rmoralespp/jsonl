@@ -640,7 +640,7 @@ class RecordError(ValueError):
 def _is_known_decode_error(error, /):
     """Return whether an exception identifies malformed JSON from a supported decoder."""
 
-    if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
+    if isinstance(error, json.JSONDecodeError):
         return True
     error_type = type(error)
     module = error_type.__module__.split(".", 1)[0]
@@ -676,14 +676,20 @@ def loader(stream, broken, /, *, cls=None, skip_empty=False, on_error=None, _sou
         decode_error = None
         try:
             value = stripped.decode(_utf_8) if is_bytes else stripped
-            result = decode(value)
-        except RecordDecodeError as e:
-            decode_error = e
-        except Exception as e:
-            if not _is_known_decode_error(e):
-                raise
+        except UnicodeDecodeError as e:
             decode_error = RecordDecodeError(str(e))
             decode_error.__cause__ = e
+
+        if decode_error is None:
+            try:
+                result = decode(value)
+            except RecordDecodeError as e:
+                decode_error = e
+            except Exception as e:
+                if not _is_known_decode_error(e):
+                    raise
+                decode_error = RecordDecodeError(str(e))
+                decode_error.__cause__ = e
 
         if decode_error is not None:
             error = RecordError(
