@@ -277,3 +277,13 @@ def test_json_decode_error_is_translated_to_record_decode_error():
     assert result == []
     assert isinstance(errors[0].original, jsonl.RecordDecodeError)
     assert isinstance(errors[0].original.__cause__, json.JSONDecodeError)
+
+
+def test_custom_decoder_unicode_decode_error_propagates():
+    def decoder(line):
+        raise UnicodeDecodeError("utf-8", b"\\xff", 0, 1, "internal decoder bug")
+
+    errors = []
+    with pytest.raises(UnicodeDecodeError, match="internal decoder bug"):
+        tests.consume(jsonl.loads('{"a": 1}\\n', broken=True, cls=decoder, on_error=errors.append))
+    assert errors == []
