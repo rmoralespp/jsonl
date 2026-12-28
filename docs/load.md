@@ -166,15 +166,16 @@ either mode; in strict mode the callback runs before the `RecordError` is raised
 raised by the callback itself propagate.
 
 Only explicitly classified decoding failures count as broken lines. The public
-`jsonl.RecordDecodeError` is the exception custom decoders should raise when a record is
-malformed. The built-in JSON decoder and supported third-party decoders' parse exceptions
-(`orjson`, `msgspec`, and `rapidjson`) are translated to `RecordDecodeError`; invalid UTF-8
-in binary sources is translated as well. These errors are wrapped in `RecordError`, reported
-to `on_error`, and skipped when `broken=True`.
+`jsonl.RecordDecodeError` is the only exception classified as a broken line: the built-in
+JSON decoder's parse failures are translated to it, and invalid UTF-8 in binary sources is
+translated as well. These errors are wrapped in `RecordError`, reported to `on_error`, and
+skipped when `broken=True`.
 
-Any other exception raised by a custom decoder — including a plain `ValueError` caused by an
-internal bug — propagates immediately in both modes. It is not wrapped in `RecordError`, not
-passed to `on_error`, and not skipped when `broken=True`.
+A decoder passed via `cls` is not translated: to have its failures classified as broken
+lines, it must raise `RecordDecodeError` itself. Any other exception it raises — including
+its own native decode error, and a plain `ValueError` caused by an internal bug — propagates
+immediately in both modes. It is not wrapped in `RecordError`, not passed to `on_error`, and
+not skipped when `broken=True`.
 
 The `UnicodeDecodeError` case applies to binary sources. With text streams and URL loads, the
 stream is decoded while it is iterated, so invalid bytes raise a bare `UnicodeDecodeError`
