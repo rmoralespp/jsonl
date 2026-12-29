@@ -6,6 +6,8 @@
 - **Added:** `RecordError`, `RecordDecodeError`, and an `on_error` callback for `load`, `loads`, `loader`, and `load_archive`. `RecordError` carries the raw line, line number, source, and archive member of a broken line.
 - **Changed:** Inside archives, broken-line warnings, CLI messages, and `RecordError` messages name the member (e.g. `line 2 in part-02.jsonl: ...`).
 - **Fixed:** URLs served as UTF-8 (the default) are decoded line by line like local files, so invalid UTF-8 is a broken line instead of aborting the whole load. The CLI no longer exits silently on undecodable input.
+- **Added:** CLI `--rejects PATH` writes each skipped line as a JSON Lines diagnostic (source, member, line number, raw line, error type and message) and implies `--broken`. The file is written atomically and compression follows its extension.
+- **Fixed:** CLI output to a device such as `/dev/null` or `NUL` is written directly instead of failing on atomic replacement, and devices are exempt from the same-file check.
 - **Added:** `skip_empty` option for `load`, `loads`, `loader`, and `load_archive`, plus a `--skip-empty` CLI flag, to ignore empty or whitespace-only lines instead of treating them as broken lines. Skipped lines still count toward line numbers, so reported line numbers keep matching the input file.
 - **Fixed:** `load`, `loads`, `loader`, and `load_archive` now strip a leading UTF-8 byte order mark (BOM) and tolerate at most one leading JSON Text Sequences record separator (RFC 7464, `0x1E`) per line, so files produced by tools that emit them no longer fail to parse.
 

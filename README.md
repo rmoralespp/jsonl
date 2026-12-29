@@ -194,11 +194,14 @@ jsonl --member '2026/*.jsonl' dataset.tar.gz output.jsonl
 # Skip invalid records (returns 1 if any are found)
 jsonl --broken input.jsonl output.jsonl
 
+# Also save the skipped lines, with line number and error, for later inspection
+jsonl --rejects rejects.jsonl input.jsonl output.jsonl
+
 # Split into files of 50,000 records; output compression follows the output suffix
 jsonl --split 50000 input.jsonl part.jsonl.gz
 ```
 
-Useful options include `--compact`, `--sort-keys`, `--ascii`, `--member`, `--broken`, and `--split`. File output is
+Useful options include `--compact`, `--sort-keys`, `--ascii`, `--member`, `--broken`, `--rejects`, and `--split`. File output is
 atomic unless `--split` is used: split files are written incrementally, so files completed before an error remain.
 
 [Full command-line documentation](https://rmoralespp.github.io/jsonl/cli/)
