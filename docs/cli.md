@@ -104,7 +104,8 @@ ignored instead of counting as invalid records.
 
 `member` names the archive member, if any. Lines that are not valid UTF-8 have `"raw_line": null` and their bytes in
 `raw_line_base64`. Like the output, the rejects file is written atomically (an empty file when nothing was skipped),
-compression follows its extension, and it may not be the input or output file. To only validate, discard the output:
+compression follows its extension, and it may not be the input or output file (devices such as `/dev/stderr` are
+allowed). To only validate, discard the output:
 `jsonl --rejects rejects.jsonl data.jsonl /dev/null` (`NUL` on Windows).
 
 !!! tip "Atomic output files"

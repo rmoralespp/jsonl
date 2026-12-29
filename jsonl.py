@@ -1274,6 +1274,16 @@ def _cli_records(infile, broken, member, on_error, /, *, skip_empty=False):
         yield from load(infile, broken=broken, skip_empty=skip_empty, on_error=on_error)
 
 
+def _is_special_file(path, /):
+    """Return True when `path` exists and is neither a regular file nor a directory (a device or FIFO)."""
+
+    try:
+        mode = os.stat(path).st_mode
+    except (OSError, ValueError):
+        return False
+    return not (stat.S_ISREG(mode) or stat.S_ISDIR(mode))
+
+
 @contextlib.contextmanager
 def _atomic_output(dest, /):
     """
@@ -1284,11 +1294,7 @@ def _atomic_output(dest, /):
     """
 
     dest = os.path.abspath(_get_path(dest))
-    try:
-        mode = os.stat(dest).st_mode
-    except OSError:
-        mode = None
-    if mode is not None and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+    if _is_special_file(dest):
         # Devices and FIFOs (e.g. /dev/null, NUL) cannot be replaced; write to them directly.
         yield dest
         return
@@ -1333,10 +1339,10 @@ def _cli_run(args, infile, outfile, broken, encoder_kwargs, reporter, /):
         if args.split is None:
             _cli_write(records, outfile, encoder_kwargs)
         else:
-            _cli_split(records, infile, outfile, args.split, encoder_kwargs)
+            _cli_split(records, infile, outfile, args.split, encoder_kwargs, rejects=args.rejects)
 
 
-def _cli_split(records, infile, output, records_per_file, encoder_kwargs, /):
+def _cli_split(records, infile, output, records_per_file, encoder_kwargs, /, *, rejects=None):
     """Write streamed records to sequential files using the existing multipath writer."""
 
     def split_path():
@@ -1363,6 +1369,8 @@ def _cli_split(records, infile, output, records_per_file, encoder_kwargs, /):
             path = os.path.join(directory, "{}-{:05}{}".format(name, index, suffix))
             if _cli_same_file(infile, path):
                 raise ValueError("input and split output must not refer to the same file")
+            if _cli_same_file(rejects, path):
+                raise ValueError("--rejects and split output must not refer to the same file")
             yield path, batch
 
     dump_fork(paths(), max_open_files=1, **encoder_kwargs)
@@ -1412,6 +1420,9 @@ def _cli_same_file(infile, outfile, /):
         return False
     infile = os.fspath(infile)
     outfile = os.fspath(outfile)
+    if _is_special_file(infile) or _is_special_file(outfile):
+        # Devices and FIFOs (e.g. NUL, /dev/stderr) may be shared safely.
+        return False
     try:
         # Most accurate when both exist: compares device/inode, so it also
         # catches hardlinks and different paths aliasing the same file.
@@ -1510,6 +1521,8 @@ def main(argv=None):
             parser.error("--split requires an output path")
     elif _cli_same_file(infile, outfile):
         parser.error("input and output must not refer to the same file")
+    if args.rejects == "-":
+        parser.error("--rejects requires a file path; stdout carries the records")
     if args.rejects is not None and (_cli_same_file(infile, args.rejects) or _cli_same_file(outfile, args.rejects)):
         parser.error("--rejects must not refer to the input or output file")
     broken = args.broken or args.rejects is not None

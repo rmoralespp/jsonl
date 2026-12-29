@@ -357,6 +357,29 @@ def test_rejects_must_differ_from_input_and_output(tmp_dir, target):
     assert exc.value.code == 2
 
 
+def test_rejects_dash_is_usage_error():
+    with pytest.raises(SystemExit) as exc:
+        jsonl.main(["--rejects", "-"])
+    assert exc.value.code == 2
+
+
+def test_rejects_must_differ_from_split_output(tmp_dir, capsys):
+    src = tmp_dir / "in.jsonl"
+    rejects = tmp_dir / "part-00000.jsonl"
+    tests.write_text(str(src), "[1]\nNOPE\n")
+
+    assert jsonl.main(["--split", "1", "--rejects", str(rejects), str(src), str(tmp_dir / "part.jsonl")]) == 3
+    assert "--rejects and split output" in capsys.readouterr().err
+    assert not rejects.exists()
+
+
+def test_rejects_and_output_may_share_a_device(tmp_dir):
+    src = tmp_dir / "in.jsonl"
+    tests.write_text(str(src), "[1]\nNOPE\n")
+
+    assert jsonl.main(["--rejects", os.devnull, str(src), os.devnull]) == 1
+
+
 def test_same_file_rejected(tmp_dir):
     src = tmp_dir / "in.jsonl"
     tests.write_text(str(src), "[1]\n")
