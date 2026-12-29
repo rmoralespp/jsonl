@@ -6,7 +6,7 @@ Deserialize a JSON Lines source into an iterator of Python objects. Supports `st
 ## Function Signature
 
 ```python
-jsonl.load(source, *, opener=None, broken=False, cls=None, skip_empty=False, **kwargs)
+jsonl.load(source, *, opener=None, broken=False, cls=None, skip_empty=False, on_error=None, **kwargs)
 ```
 
 ### Parameters
@@ -18,6 +18,7 @@ jsonl.load(source, *, opener=None, broken=False, cls=None, skip_empty=False, **k
 | `broken`     | `bool`                                             | `False`              | If `True`, skip malformed lines and log a warning instead of raising an exception   |
 | `cls`        | `type[json.JSONDecoder]` or `Callable` or `None`   | `json.JSONDecoder`   | Custom decoder                                                                      |
 | `skip_empty` | `bool`                                             | `False`              | If `True`, skip empty lines and lines containing only ASCII whitespace instead of treating them as broken lines |
+| `on_error`   | `Callable` or `None`                               | `None`               | Called with a `RecordError` for each broken line                                    |
 | `**kwargs`   |                                                    |                      | Keyword arguments used to pass the Custom decoder (`cls`)                           |
 
 ### Returns
@@ -156,6 +157,19 @@ for item in jsonl.load("https://example.com/download?id=123"):
 Before parsing, each line is normalized: a leading UTF-8 BOM is stripped from the first line, and
 a single record separator (`0x1E`) at the start of a line is tolerated.
 
+A broken line raises `jsonl.RecordError` (a `ValueError`); with `broken=True` it is skipped and
+a warning is logged. Pass `on_error` to receive every `RecordError`; in strict mode it is called
+before raising. A `RecordError` exposes `raw_line` (without its terminator), `line_number`,
+`source`, `member`, and `original`, the `RecordDecodeError` behind it. The message names the
+archive member when there is one, but never the source.
+
+Only `jsonl.RecordDecodeError` counts as a broken line. `json.JSONDecoder` errors (including
+`RecursionError` on deeply nested lines) and invalid UTF-8 in binary sources and UTF-8 URLs are
+converted to it; other `cls` decoders must raise it themselves (see
+[third-party decoders](#handling-broken-lines-with-third-party-decoders)), and anything else
+(e.g. an `object_hook` error) propagates. Text streams and URLs served in another charset raise a
+bare `UnicodeDecodeError` on undecodable input.
+
 ```python
 import jsonl
 
@@ -240,6 +254,39 @@ for decode in decoders:
 ```
 
 This allows you to use different JSON decoders without changing your JSONL file handling code.
+
+#### Handling broken lines with third-party decoders
+
+To have a third-party decoder's errors treated as broken lines, re-raise its decode error as
+`jsonl.RecordDecodeError` (catch only that error, so real bugs still propagate):
+
+```python
+import msgspec.json
+import orjson
+
+import jsonl
+
+
+def orjson_decode(line):
+    try:
+        return orjson.loads(line)
+    except orjson.JSONDecodeError as e:
+        raise jsonl.RecordDecodeError(str(e)) from e
+
+
+msgspec_decoder = msgspec.json.Decoder()
+
+
+def msgspec_decode(line):
+    try:
+        return msgspec_decoder.decode(line)
+    except msgspec.DecodeError as e:
+        raise jsonl.RecordDecodeError(str(e)) from e
+
+
+for item in jsonl.load("file.jsonl", broken=True, cls=orjson_decode, on_error=print):
+    print(item)
+```
 
 #### Passing keyword arguments
 

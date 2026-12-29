@@ -246,6 +246,16 @@ def test_broken_true_skips(monkeypatch, capsys):
     assert "Broken line at 2" in captured.err
 
 
+def test_broken_line_in_archive_names_the_member(tmp_dir, capsys):
+    archive = tmp_dir / "data.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("a.jsonl", "[1]\n")
+        zf.writestr("b.jsonl", "[2]\nNOPE\n")
+
+    assert jsonl.main(["--broken", str(archive)]) == 1
+    assert "jsonl: Broken line at 2 in b.jsonl: " in capsys.readouterr().err
+
+
 def test_broken_true_all_valid(monkeypatch, capsys):
     set_stdin(monkeypatch, "[1]\n[2]\n")
     assert jsonl.main(["--broken"]) == 0
@@ -607,3 +617,25 @@ def test_skip_empty_archive_input(tmp_dir, capsys):
         zf.writestr("file1.jsonl", "[1]\n\n[2]\n")
     assert jsonl.main(["--skip-empty", str(archive)]) == 0
     assert capsys.readouterr().out == "[1]\n[2]\n"
+
+
+def test_decoder_failure_returns_runtime_error(monkeypatch, capsys):
+    # A non-decode decoder failure (e.g. a RuntimeError from a custom decoder)
+    # is not a broken record: it propagates out of the record layer unwrapped
+    # and maps to the generic runtime-error exit code.
+    def raise_runtime_error(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(jsonl, "_cli_records", raise_runtime_error)
+    assert jsonl.main(["input.jsonl"]) == 3
+    assert "jsonl: error: boom" in capsys.readouterr().err
+
+
+def test_bare_unicode_decode_error_returns_invalid_record_exit_code(monkeypatch, capsys):
+    # Raised outside the record layer, e.g. by a URL served in a non-UTF-8 charset.
+    def raise_decode_error(*args, **kwargs):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    monkeypatch.setattr(jsonl, "_cli_records", raise_decode_error)
+    assert jsonl.main(["input.jsonl"]) == 1
+    assert "jsonl: error: 'utf-8' codec can't decode" in capsys.readouterr().err
