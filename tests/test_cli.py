@@ -283,6 +283,80 @@ def test_broken_exit_code_independent_of_logger_disabled(monkeypatch, capsys):
     assert "Broken line at 2" in capsys.readouterr().err
 
 
+def test_rejects_writes_diagnostics_and_implies_broken(tmp_dir, capsys):
+    src = tmp_dir / "in.jsonl"
+    rejects = tmp_dir / "rejects.jsonl"
+    with open(src, "wb") as f:
+        f.write(b'[1]\nNOPE\n[2]\n"\xff"\n')
+
+    assert jsonl.main(["--rejects", str(rejects), str(src)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "[1]\n[2]\n"
+    assert "Broken line at 2" in captured.err
+    assert list(jsonl.load(str(rejects))) == [
+        {
+            "source": str(src),
+            "member": None,
+            "line_number": 2,
+            "raw_line": "NOPE",
+            "error_type": "JSONDecodeError",
+            "error": "Expecting value: line 1 column 1 (char 0)",
+        },
+        {
+            "source": str(src),
+            "member": None,
+            "line_number": 4,
+            "raw_line_base64": "Iv8i",
+            "raw_line": None,
+            "error_type": "UnicodeDecodeError",
+            "error": "'utf-8' codec can't decode byte 0xff in position 1: invalid start byte",
+        },
+    ]
+
+
+def test_rejects_names_archive_member(tmp_dir):
+    archive = tmp_dir / "data.zip"
+    rejects = tmp_dir / "rejects.jsonl.gz"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("a.jsonl", "[1]\n")
+        zf.writestr("b.jsonl", "[2]\nNOPE\n")
+
+    assert jsonl.main(["--rejects", str(rejects), str(archive), os.devnull]) == 1
+    (entry,) = jsonl.load(str(rejects))
+    assert (entry["member"], entry["line_number"], entry["raw_line"]) == ("b.jsonl", 2, "NOPE")
+
+
+def test_rejects_without_errors_replaces_stale_file(tmp_dir):
+    src = tmp_dir / "in.jsonl"
+    rejects = tmp_dir / "rejects.jsonl"
+    tests.write_text(str(src), "[1]\n")
+    tests.write_text(str(rejects), "OLD\n")
+
+    assert jsonl.main(["--rejects", str(rejects), str(src), os.devnull]) == 0
+    assert not tests.read_text(str(rejects))
+
+
+def test_rejects_preserved_on_runtime_error(tmp_dir, capsys):
+    rejects = tmp_dir / "rejects.jsonl"
+    tests.write_text(str(rejects), "OLD\n")
+
+    missing = str(tmp_dir / "missing.jsonl")
+    assert jsonl.main(["--rejects", str(rejects), missing]) == 3
+    assert tests.read_text(str(rejects)) == "OLD\n"
+    assert not [p for p in os.listdir(tmp_dir) if p.startswith(".jsonl-tmp-")]
+
+
+@pytest.mark.parametrize("target", ["input", "output"])
+def test_rejects_must_differ_from_input_and_output(tmp_dir, target):
+    src = tmp_dir / "in.jsonl"
+    dst = tmp_dir / "out.jsonl"
+    tests.write_text(str(src), "[1]\n")
+    rejects = src if target == "input" else dst
+    with pytest.raises(SystemExit) as exc:
+        jsonl.main(["--rejects", str(rejects), str(src), str(dst)])
+    assert exc.value.code == 2
+
+
 def test_same_file_rejected(tmp_dir):
     src = tmp_dir / "in.jsonl"
     tests.write_text(str(src), "[1]\n")

@@ -28,6 +28,7 @@ a line is tolerated.
 | `--ascii`          | Escape non-ASCII characters as `\uXXXX`. Output is raw UTF-8 by default.                       |
 | `--member PATTERN` | Pick local or remote archive members by shell-style pattern. Without it, archives auto-select recognized `.jsonl`/`.ndjson` members and their supported compressed variants.|
 | `--broken`         | Skip invalid records instead of aborting (see [Error handling](#error-handling)).             |
+| `--rejects PATH`   | Write skipped records as JSON Lines diagnostics to `PATH`; implies `--broken`.                 |
 | `--skip-empty`     | Skip empty or whitespace-only lines instead of treating them as invalid records.              |
 | `--split N`        | Write at most `N` records per output file.                                                     |
 | `--version`        | Show the version and exit.                                                                     |
@@ -60,6 +61,9 @@ jsonl --member '2026/*.jsonl' dataset.tar.gz year.jsonl
 # Tolerate broken input: skip invalid records and report them to stderr
 jsonl --broken messy.jsonl clean.jsonl
 
+# Keep the skipped lines for inspection or reprocessing
+jsonl --rejects rejects.jsonl messy.jsonl clean.jsonl
+
 # Split into 50,000-record gzip files
 jsonl --split 50000 input.jsonl users.jsonl.gz
 
@@ -89,6 +93,19 @@ skipped and reported to stderr (with the input line number when available) while
 `--broken` covers only recoverable JSON parsing errors; I/O, filesystem, archive, and compression
 errors always abort. With `--skip-empty`, empty lines and lines containing only ASCII whitespace are
 ignored instead of counting as invalid records.
+
+### Rejects file
+
+`--rejects PATH` implies `--broken` and writes one JSON object per skipped line:
+
+```json
+{"source": "messy.jsonl", "member": null, "line_number": 2, "raw_line": "NOPE", "error_type": "JSONDecodeError", "error": "Expecting value: line 1 column 1 (char 0)"}
+```
+
+`member` names the archive member, if any. Lines that are not valid UTF-8 have `"raw_line": null` and their bytes in
+`raw_line_base64`. Like the output, the rejects file is written atomically (an empty file when nothing was skipped),
+compression follows its extension, and it may not be the input or output file. To only validate, discard the output:
+`jsonl --rejects rejects.jsonl data.jsonl /dev/null` (`NUL` on Windows).
 
 !!! tip "Atomic output files"
     When writing to a file without `--split`, output goes to a temporary file that **atomically** replaces the

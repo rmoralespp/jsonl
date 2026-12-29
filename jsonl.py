@@ -19,6 +19,7 @@ __all__ = [
 ]
 
 import argparse
+import base64
 import bz2
 import codecs
 import collections
@@ -34,6 +35,7 @@ import logging
 import lzma
 import os
 import shutil
+import stat
 import string
 import sys
 import tarfile
@@ -1149,15 +1151,37 @@ def _get_version():
 
 
 class _BrokenRecordReporter:
-    """Report and count broken records independently of logging configuration."""
+    """Report and count broken records, optionally writing them to a rejects stream."""
 
     def __init__(self):
         self.count = 0
+        self.rejects = None
 
     def __call__(self, error):
         self.count += 1
         location = _member_suffix(error.member)
         print("jsonl: Broken line at {}{}: {}".format(error.line_number, location, error.original), file=sys.stderr)
+        if self.rejects is not None:
+            self.rejects.write(_default_encode(_reject_entry(error)))
+            self.rejects.write("\n")
+
+
+def _reject_entry(error, /):
+    """Return the JSON-serializable diagnostic entry for a rejected line."""
+
+    entry = {"source": error.source, "member": error.member, "line_number": error.line_number}
+    raw_line = error.raw_line
+    if isinstance(raw_line, bytes):
+        try:
+            raw_line = raw_line.decode(_utf_8)
+        except UnicodeDecodeError:
+            entry["raw_line_base64"] = base64.b64encode(raw_line).decode("ascii")
+            raw_line = None
+    entry["raw_line"] = raw_line
+    cause = error.original.__cause__ or error.original
+    entry["error_type"] = type(cause).__name__
+    entry["error"] = str(error.original)
+    return entry
 
 
 def _cli_archive_records(file, broken, pattern, on_error, /, *, skip_empty=False):
@@ -1260,6 +1284,14 @@ def _atomic_output(dest, /):
     """
 
     dest = os.path.abspath(_get_path(dest))
+    try:
+        mode = os.stat(dest).st_mode
+    except OSError:
+        mode = None
+    if mode is not None and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+        # Devices and FIFOs (e.g. /dev/null, NUL) cannot be replaced; write to them directly.
+        yield dest
+        return
     dest_dir = os.path.dirname(dest)
 
     # Same filesystem keeps os.replace() atomic; the prefix makes cleanup remnants identifiable.
@@ -1288,6 +1320,20 @@ def _cli_write(records, outfile, encoder_kwargs, /):
     else:
         with _atomic_output(outfile) as tmp:
             dump(records, tmp, **encoder_kwargs)
+
+
+def _cli_run(args, infile, outfile, broken, encoder_kwargs, reporter, /):
+    """Stream input to output; the rejects file is published only if the run completes."""
+
+    with contextlib.ExitStack() as stack:
+        if args.rejects is not None:
+            rejects_tmp = stack.enter_context(_atomic_output(args.rejects))
+            reporter.rejects = stack.enter_context(_xopen(rejects_tmp, mode="wt"))
+        records = _cli_records(infile, broken, args.member, reporter, skip_empty=args.skip_empty)
+        if args.split is None:
+            _cli_write(records, outfile, encoder_kwargs)
+        else:
+            _cli_split(records, infile, outfile, args.split, encoder_kwargs)
 
 
 def _cli_split(records, infile, output, records_per_file, encoder_kwargs, /):
@@ -1424,6 +1470,12 @@ def _build_parser():
         help="skip invalid JSON records instead of aborting; exits 1 if any record was skipped",
     )
     parser.add_argument(
+        "--rejects",
+        metavar="PATH",
+        default=None,
+        help="write skipped records as JSON Lines diagnostics to PATH; implies --broken",
+    )
+    parser.add_argument(
         "--skip-empty",
         action="store_true",
         help="skip empty or whitespace-only lines instead of treating them as invalid records",
@@ -1458,6 +1510,9 @@ def main(argv=None):
             parser.error("--split requires an output path")
     elif _cli_same_file(infile, outfile):
         parser.error("input and output must not refer to the same file")
+    if args.rejects is not None and (_cli_same_file(infile, args.rejects) or _cli_same_file(outfile, args.rejects)):
+        parser.error("--rejects must not refer to the input or output file")
+    broken = args.broken or args.rejects is not None
 
     encoder_kwargs = {"ensure_ascii": args.ensure_ascii}
     if args.sort_keys:
@@ -1468,11 +1523,7 @@ def main(argv=None):
     reporter = _BrokenRecordReporter()
     exit_code = _EXIT_OK
     try:
-        records = _cli_records(infile, args.broken, args.member, reporter, skip_empty=args.skip_empty)
-        if args.split is None:
-            _cli_write(records, outfile, encoder_kwargs)
-        else:
-            _cli_split(records, infile, outfile, args.split, encoder_kwargs)
+        _cli_run(args, infile, outfile, broken, encoder_kwargs, reporter)
     except RecordError:
         # Strict-mode broken line; the reporter already described it.
         exit_code = _EXIT_INVALID_RECORD
@@ -1502,7 +1553,7 @@ def main(argv=None):
                 print("jsonl: error: {}".format(exc), file=sys.stderr)
             return _EXIT_RUNTIME_ERROR
 
-    if exit_code == _EXIT_OK and args.broken and reporter.count:
+    if exit_code == _EXIT_OK and broken and reporter.count:
         return _EXIT_INVALID_RECORD
     return exit_code
 
