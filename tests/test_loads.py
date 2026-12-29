@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+import pickle
 
 import pytest
 
@@ -142,7 +143,7 @@ def test_record_error_context_in_strict_mode():
     error = excinfo.value
     assert isinstance(error, ValueError)  # RecordError is a ValueError subclass
     assert error.line_number == 2
-    assert error.raw_line == "invalid\n"
+    assert error.raw_line == "invalid"
     assert error.source is None
     assert error.member is None
     assert isinstance(error.original, jsonl.RecordDecodeError)
@@ -156,7 +157,7 @@ def test_record_error_raw_line_after_prefix_stripping():
     with pytest.raises(jsonl.RecordError) as excinfo:
         tests.consume(jsonl.loads(text))
     assert excinfo.value.line_number == 2
-    assert excinfo.value.raw_line == "invalid\n"
+    assert excinfo.value.raw_line == "invalid"
 
 
 def test_record_error_line_number_counts_skipped_empty_lines():
@@ -172,9 +173,9 @@ def test_on_error_collects_every_broken_line():
     result = list(jsonl.loads(text, broken=True, on_error=errors.append))
     assert result == [{"a": 1}, {"b": 2}]
     assert [(error.line_number, error.raw_line) for error in errors] == [
-        (1, "bad1\n"),
-        (3, "bad2\n"),
-        (5, "bad3\n"),
+        (1, "bad1"),
+        (3, "bad2"),
+        (5, "bad3"),
     ]
     assert all(isinstance(error, jsonl.RecordError) for error in errors)
     assert all(error.source is None and error.member is None for error in errors)
@@ -323,3 +324,67 @@ def test_rapidjson_decode_error_propagates_instead_of_being_translated():
         tests.consume(jsonl.loads('{"a": 1}\nbad\n{"b": 2}\n', broken=True, cls=decoder, on_error=errors.append))
     assert not isinstance(excinfo.value, jsonl.RecordError)
     assert errors == []
+
+
+@pytest.mark.parametrize("decoder_cls", [json.JSONDecoder, type("SubDecoder", (json.JSONDecoder,), {})])
+def test_json_decoder_cls_errors_are_recovered_when_broken(decoder_cls):
+    errors = []
+    result = list(jsonl.loads('bad\n{"a": 1}\n', broken=True, cls=decoder_cls, on_error=errors.append))
+    assert result == [{"a": 1}]
+    assert isinstance(errors[0].original, jsonl.RecordDecodeError)
+    assert isinstance(errors[0].original.__cause__, json.JSONDecodeError)
+
+
+def test_json_decoder_cls_errors_are_wrapped_in_strict_mode():
+    with pytest.raises(jsonl.RecordError):
+        tests.consume(jsonl.loads("bad\n", cls=json.JSONDecoder))
+
+
+def test_deeply_nested_line_is_a_broken_line():
+    deep = "[" * 100_000 + "]" * 100_000
+    errors = []
+    assert list(jsonl.loads('[1]\n{}\n[2]\n'.format(deep), broken=True, on_error=errors.append)) == [[1], [2]]
+    assert [error.line_number for error in errors] == [2]
+    assert isinstance(errors[0].original.__cause__, RecursionError)
+
+
+def test_object_hook_errors_propagate_with_broken():
+    def hook(obj):
+        raise KeyError("missing")
+
+    with pytest.raises(KeyError):
+        tests.consume(jsonl.loads('{"a": 1}\n', broken=True, object_hook=hook))
+
+
+def test_record_error_is_picklable():
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.loads('{"a": 1}\nbad\n'))
+    error = pickle.loads(pickle.dumps(excinfo.value))
+    assert type(error) is jsonl.RecordError
+    assert str(error) == str(excinfo.value)
+    assert (error.raw_line, error.line_number, error.source, error.member) == ("bad", 2, None, None)
+    assert isinstance(error.original, jsonl.RecordDecodeError)
+    assert error.__cause__ is error.original
+
+
+def test_record_error_message_locates_the_line():
+    with pytest.raises(jsonl.RecordError) as excinfo:
+        tests.consume(jsonl.loads('{"a": 1}\n{"b": 2}\n{bad\n'))
+    error = excinfo.value
+    assert str(error) == "line 3: {}".format(error.original)
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("bad\n", "bad"),
+        ("bad  \n", "bad  "),
+        ("bad", "bad"),
+        ("bad\r\n", "bad"),
+        ("bad\r\r\n", "bad\r"),
+    ],
+)
+def test_record_error_raw_line_strips_one_line_terminator(line, expected):
+    errors = []
+    list(jsonl.loads(line, broken=True, on_error=errors.append))
+    assert errors[0].raw_line == expected

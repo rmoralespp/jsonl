@@ -420,7 +420,7 @@ def test_record_error_source_is_path(tmp_dir):
     assert error.source == str(path)
     assert error.member is None
     assert error.line_number == 2
-    assert error.raw_line == b"invalid\n"
+    assert error.raw_line == b"invalid"
     assert isinstance(error.original, jsonl.RecordDecodeError)
     assert isinstance(error.original.__cause__, json.JSONDecodeError)
     assert error.__cause__ is error.original
@@ -431,7 +431,7 @@ def test_record_error_source_is_none_for_streams():
         with pytest.raises(jsonl.RecordError) as excinfo:
             tests.consume(jsonl.load(fd))
     assert excinfo.value.source is None
-    assert excinfo.value.raw_line == b"invalid\n"
+    assert excinfo.value.raw_line == b"invalid"
 
 
 def test_record_error_source_is_open_file_name(tmp_dir):
@@ -482,8 +482,8 @@ def test_on_error_collects_errors_with_source(tmp_dir):
     result = list(jsonl.load(str(path), broken=True, on_error=errors.append))
     assert result == [{"a": 1}]
     assert [(error.line_number, error.raw_line, error.source) for error in errors] == [
-        (1, b"bad1\n", str(path)),
-        (3, b"bad2\n", str(path)),
+        (1, b"bad1", str(path)),
+        (3, b"bad2", str(path)),
     ]
 
 
@@ -492,3 +492,15 @@ def test_broken_lines_still_log_a_warning_without_on_error(caplog):
         with caplog.at_level(logging.WARNING, logger="jsonl"):
             assert list(jsonl.load(fd, broken=True)) == []
     assert "Broken line at 1" in caplog.text
+
+
+def test_record_error_message_and_log_omit_the_source(tmp_dir, caplog):
+    path = tmp_dir / "broken.jsonl"
+    path.write_bytes(b'{"a": 1}\r\ninvalid\r\n')
+    with caplog.at_level(logging.WARNING, logger="jsonl"):
+        with pytest.raises(jsonl.RecordError) as excinfo:
+            tests.consume(jsonl.load(str(path)))
+    assert str(excinfo.value).startswith("line 2: ")
+    assert excinfo.value.source == str(path)
+    assert excinfo.value.raw_line == b"invalid"
+    assert "Broken line at 2: " in caplog.text

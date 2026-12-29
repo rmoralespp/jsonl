@@ -246,6 +246,16 @@ def test_broken_true_skips(monkeypatch, capsys):
     assert "Broken line at 2" in captured.err
 
 
+def test_broken_line_in_archive_names_the_member(tmp_dir, capsys):
+    archive = tmp_dir / "data.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("a.jsonl", "[1]\n")
+        zf.writestr("b.jsonl", "[2]\nNOPE\n")
+
+    assert jsonl.main(["--broken", str(archive)]) == 1
+    assert "jsonl: Broken line at 2 in b.jsonl: " in capsys.readouterr().err
+
+
 def test_broken_true_all_valid(monkeypatch, capsys):
     set_stdin(monkeypatch, "[1]\n[2]\n")
     assert jsonl.main(["--broken"]) == 0
