@@ -340,10 +340,16 @@ def test_json_decoder_cls_errors_are_wrapped_in_strict_mode():
         tests.consume(jsonl.loads("bad\n", cls=json.JSONDecoder))
 
 
-def test_deeply_nested_line_is_a_broken_line():
-    deep = "[" * 100_000 + "]" * 100_000
+def test_deeply_nested_line_is_a_broken_line(monkeypatch):
+    # Python 3.14+ bounds C recursion by the real stack size, so no fixed depth fails on every platform.
+    def decode(text):
+        if text.startswith("[["):
+            raise RecursionError("maximum recursion depth exceeded")
+        return json.loads(text)
+
+    monkeypatch.setattr(jsonl, "_default_decode", decode)
     errors = []
-    assert list(jsonl.loads('[1]\n{}\n[2]\n'.format(deep), broken=True, on_error=errors.append)) == [[1], [2]]
+    assert list(jsonl.loads("[1]\n[[]]\n[2]\n", broken=True, on_error=errors.append)) == [[1], [2]]
     assert [error.line_number for error in errors] == [2]
     assert isinstance(errors[0].original.__cause__, RecursionError)
 
