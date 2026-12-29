@@ -332,6 +332,20 @@ def test_http_server_url(http_server):
     assert data == tests.data
 
 
+@pytest.mark.parametrize("charset", (None, "utf-8", "UTF8"))
+@unittest.mock.patch("urllib.request.urlopen")
+def test_url_invalid_utf8_is_a_broken_line(urlopen, charset):
+    fd = io.BytesIO(b'[1]\n"\xff"\n[2]\n')
+    fd.headers = unittest.mock.MagicMock()
+    fd.headers.get_content_charset.side_effect = lambda failobj: charset or failobj
+    urlopen.return_value.__enter__.return_value = fd
+    errors = []
+
+    assert list(jsonl.load("https://example.com/data.jsonl", broken=True, on_error=errors.append)) == [[1], [2]]
+    assert [(error.line_number, error.raw_line) for error in errors] == [(2, b'"\xff"')]
+    assert isinstance(errors[0].original.__cause__, UnicodeDecodeError)
+
+
 def test_load_custom_decoder():
     class LowerDecoder(json.JSONDecoder):
         def __init__(self, *args, **kwargs):

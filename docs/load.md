@@ -164,11 +164,11 @@ before raising. A `RecordError` exposes `raw_line` (without its terminator), `li
 archive member when there is one, but never the source.
 
 Only `jsonl.RecordDecodeError` counts as a broken line. `json.JSONDecoder` errors (including
-`RecursionError` on deeply nested lines) and invalid UTF-8 in binary sources are converted to it;
-other `cls` decoders must raise it themselves (see
+`RecursionError` on deeply nested lines) and invalid UTF-8 in binary sources and UTF-8 URLs are
+converted to it; other `cls` decoders must raise it themselves (see
 [third-party decoders](#handling-broken-lines-with-third-party-decoders)), and anything else
-(e.g. an `object_hook` error) propagates. Text streams and URLs raise a bare `UnicodeDecodeError`
-on invalid UTF-8.
+(e.g. an `object_hook` error) propagates. Text streams and URLs served in another charset raise a
+bare `UnicodeDecodeError` on undecodable input.
 
 ```python
 import jsonl

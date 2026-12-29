@@ -631,12 +631,11 @@ def test_decoder_failure_returns_runtime_error(monkeypatch, capsys):
     assert "jsonl: error: boom" in capsys.readouterr().err
 
 
-def test_bare_unicode_decode_error_returns_invalid_record_exit_code(monkeypatch):
-    # A UnicodeDecodeError raised outside the record layer (text streams and
-    # URL loads are decoded while the stream is iterated) still maps to the
-    # invalid-record exit code.
+def test_bare_unicode_decode_error_returns_invalid_record_exit_code(monkeypatch, capsys):
+    # Raised outside the record layer, e.g. by a URL served in a non-UTF-8 charset.
     def raise_decode_error(*args, **kwargs):
         raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
 
     monkeypatch.setattr(jsonl, "_cli_records", raise_decode_error)
     assert jsonl.main(["input.jsonl"]) == 1
+    assert "jsonl: error: 'utf-8' codec can't decode" in capsys.readouterr().err

@@ -20,6 +20,7 @@ __all__ = [
 
 import argparse
 import bz2
+import codecs
 import collections
 import contextlib
 import errno
@@ -214,12 +215,15 @@ def _get_source_name(source, /):
 
 
 def _get_response_encoding(response, /):
-    """Return a response charset, defaulting to UTF-8 when unavailable."""
+    """Return a non-UTF-8 response charset, or None to decode lines as UTF-8 like local files."""
 
     headers = getattr(response, "headers", None)
-    if headers is None:
-        return _utf_8
-    return headers.get_content_charset(failobj=_utf_8)
+    charset = _utf_8 if headers is None else headers.get_content_charset(failobj=_utf_8)
+    try:
+        is_utf_8 = codecs.lookup(charset).name == _utf_8
+    except LookupError:
+        return charset  # Unknown charsets fail later in TextIOWrapper, as before.
+    return None if is_utf_8 else charset
 
 
 def _get_encoding(mode, /):
@@ -1472,8 +1476,9 @@ def main(argv=None):
     except RecordError:
         # Strict-mode broken line; the reporter already described it.
         exit_code = _EXIT_INVALID_RECORD
-    except UnicodeDecodeError:
-        # Invalid UTF-8 in text streams or URLs, decoded outside the loader.
+    except UnicodeDecodeError as exc:
+        # Input in a non-UTF-8 charset, decoded outside the loader.
+        print("jsonl: error: {}".format(exc), file=sys.stderr)
         exit_code = _EXIT_INVALID_RECORD
     except OSError as exc:
         # A downstream consumer closed early (e.g. `jsonl big.jsonl | head`).
